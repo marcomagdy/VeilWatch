@@ -35,6 +35,7 @@ struct Config {
     std::string source;
     double sample_fps = 1.0;
     cv::Rect roi;
+    cv::Size frame_size;  // frame the roi was drawn on. Empty if unknown.
     ColorConfig color;
     DetectConfig detect;
     TriggerConfig trigger;
@@ -45,7 +46,8 @@ struct Config {
 // Returns false and fills err on bad input.
 bool load_config(const std::string& path, Config& cfg, std::string& err);
 
-// Rewrites the roi line in place. Keeps the rest of the file.
-bool save_roi(const std::string& path, const cv::Rect& roi, std::string& err);
+// Rewrites the roi and frame_size lines in place. Keeps the rest of the file.
+bool save_roi(const std::string& path, const cv::Rect& roi, const cv::Size& frame,
+              std::string& err);
 
 bool parse_roi(const std::string& text, cv::Rect& roi);

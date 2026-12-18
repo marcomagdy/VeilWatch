@@ -114,6 +114,11 @@ bool load_config(const std::string& path, Config& cfg, std::string& err) {
         if (key == "source") cfg.source = val;
         else if (key == "sample_fps") ok = to_double(val, cfg.sample_fps) && cfg.sample_fps > 0;
         else if (key == "roi") ok = parse_roi(val, cfg.roi);
+        else if (key == "frame_size") {
+            cv::Rect r;
+            ok = parse_roi(val + ",0,0", r);
+            cfg.frame_size = cv::Size(r.x, r.y);
+        }
         else if (key == "hue_low_max") ok = to_int(val, cfg.color.hue_low_max);
         else if (key == "hue_high_min") ok = to_int(val, cfg.color.hue_high_min);
         else if (key == "sat_min") ok = to_int(val, cfg.color.sat_min);
@@ -154,7 +159,18 @@ bool load_config(const std::string& path, Config& cfg, std::string& err) {
     return true;
 }
 
-bool save_roi(const std::string& path, const cv::Rect& roi, std::string& err) {
+namespace {
+
+// True if line sets key, as in "key = ...".
+bool sets_key(const std::string& line, const std::string& key) {
+    std::string t = trim(line);
+    return t.rfind(key, 0) == 0 && trim(t.substr(key.size())).rfind('=', 0) == 0;
+}
+
+}  // namespace
+
+bool save_roi(const std::string& path, const cv::Rect& roi, const cv::Size& frame,
+              std::string& err) {
     std::ifstream in(path);
     if (!in) {
         err = "cannot open " + path;
@@ -162,20 +178,23 @@ bool save_roi(const std::string& path, const cv::Rect& roi, std::string& err) {
     }
     std::string roi_line = "roi = " + std::to_string(roi.x) + ", " + std::to_string(roi.y) + ", " +
                            std::to_string(roi.width) + ", " + std::to_string(roi.height);
+    std::string size_line =
+        "frame_size = " + std::to_string(frame.width) + ", " + std::to_string(frame.height);
 
+    // Replace the roi line. Drop any old frame_size line; it goes right after roi.
     std::string out, line;
     bool replaced = false;
     while (std::getline(in, line)) {
-        std::string t = trim(line);
-        if (!replaced && t.rfind("roi", 0) == 0 && trim(t.substr(3)).rfind('=', 0) == 0) {
-            out += roi_line + "\n";
+        if (sets_key(line, "frame_size")) continue;
+        if (!replaced && sets_key(line, "roi")) {
+            out += roi_line + "\n" + size_line + "\n";
             replaced = true;
         } else {
             out += line + "\n";
         }
     }
     in.close();
-    if (!replaced) out += roi_line + "\n";
+    if (!replaced) out += roi_line + "\n" + size_line + "\n";
 
     std::ofstream o(path, std::ios::trunc);
     if (!(o << out)) {

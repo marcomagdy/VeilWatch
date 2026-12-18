@@ -55,15 +55,42 @@ The binary is `build/veilwatch`.
 
    To work from a screenshot instead of the stream, add `--image screenshot.png`.
 
-3. Check an **open** frame with the same rectangle (`--image open.png` or `--at SECONDS`
-   in a recording). The closed red share should be well above `closed_threshold` and the
-   open share well below `open_threshold`.
+3. Check that the closed and open states are far apart:
 
-4. Watch with a preview to confirm:
+   ```bash
+   build/veilwatch check -c veilwatch.conf open.png
+   ```
+
+   See [Check](#check). Then watch with a preview to confirm:
 
    ```bash
    build/veilwatch run -c veilwatch.conf --preview --verbose --dry-run
    ```
+
+## Check
+
+`check` tests the saved rectangle and colors. It never changes the config.
+
+| Command | What it does |
+| --- | --- |
+| `check -c CONF frame.png` | Rates one image: CLOSED, OPEN or NEITHER |
+| `check -c CONF service.mp4 --at 3735` | Rates the frame at 3735 s (1:02:15) |
+| `check -c CONF service.mp4` | Runs the whole video and lists every change, and where it would fire |
+
+Add `--save-frame out.png` to save the frame with every pixel counted as red painted
+green. On a whole video it saves the frame where it would fire. This is the quickest way
+to see what the colors catch and what they miss.
+
+What the verdicts mean:
+
+- **CLOSED**: red share at or above `closed_threshold`. A closed frame should be here, well clear of it.
+- **OPEN**: red share at or below `open_threshold`. An open frame should be here.
+- **NEITHER**: in between. A frame like this changes nothing. If a closed veil reads
+  NEITHER, it never registers as closed and nothing fires. Move the rectangle onto plain
+  red, away from embroidery and lettering, or adjust the colors.
+
+Images must be full, uncropped frames from the same stream. Calibrate records the frame
+size, and `check` and `run` warn when a frame differs.
 
 ## Run
 
