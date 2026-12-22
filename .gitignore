@@ -1,3 +1,6 @@
 build/
 *.state
 snapshots/
+/veilwatch.conf
+.cache/
+.clangd/
