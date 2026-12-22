@@ -32,7 +32,7 @@ void usage() {
         "usage:\n"
         "  veilwatch calibrate -c CONFIG [--source SRC] [--image FILE] [--at SEC]\n"
         "                      [--roi X,Y,W,H]... [--save-frame FILE]\n"
-        "  veilwatch check -c CONFIG IMAGE_OR_VIDEO [--at SEC] [--save-frame FILE]\n"
+        "  veilwatch check -c CONFIG IMAGE_OR_VIDEO [--at SEC] [--save-frame FILE] [--verbose]\n"
         "  veilwatch run -c CONFIG [--source SRC] [--preview] [--verbose]\n"
         "                [--trace FILE.csv] [--ignore-schedule] [--dry-run]\n"
         "\n"
@@ -45,6 +45,7 @@ void usage() {
         "           An image, or a video frame with --at: says CLOSED, OPEN or NEITHER.\n"
         "           A whole video: lists every change and where it would fire.\n"
         "           --save-frame writes the frame with counted pixels painted green.\n"
+        "           --verbose prints every sample of a video as it is checked.\n"
         "run        Watch the source and run on_open_command when the veil opens.\n"
         "           --preview shows the frame, --verbose logs every sample,\n"
         "           --trace writes every sample to CSV for tuning,\n"
@@ -134,6 +135,14 @@ cv::Scalar state_color(VeilState s) {
 // A state holds over time. A verdict is one look, so Unknown reads as NEITHER.
 const char* verdict_name(VeilState v) { return v == VeilState::Unknown ? "NEITHER" : to_string(v); }
 
+// "7 closed, 1 open, 1 abstained". A square abstains when its red share is between the two
+// thresholds, so it takes no side.
+std::string vote_text(const Reading& r) {
+    const int abstained = static_cast<int>(r.shares.size()) - r.closed - r.open;
+    return std::to_string(r.closed) + " closed, " + std::to_string(r.open) + " open, " +
+           std::to_string(abstained) + " abstained";
+}
+
 void draw_text(cv::Mat& view, const std::string& text, cv::Point at, double scale, cv::Scalar color) {
     cv::putText(view, text, at, cv::FONT_HERSHEY_SIMPLEX, scale, cv::Scalar(0, 0, 0), 4);
     cv::putText(view, text, at, cv::FONT_HERSHEY_SIMPLEX, scale, color, 2);
@@ -196,11 +205,13 @@ void print_verdict(const Reading& r, const Config& cfg) {
     std::puts("square   red share   votes");
     for (int i = 0; i < n; ++i)
         std::printf("  %2d       %.3f     %s\n", i + 1, r.shares[i],
-                    verdict_name(square_vote(r.shares[i], d)));
-    std::printf("A square votes CLOSED at %.2f or more, OPEN at %.2f or less.\n\n", d.closed_threshold,
-                d.open_threshold);
-    std::printf("votes:    %d closed (needs %d), %d open (needs %d), of %d\n", r.closed, d.closed_votes,
-                r.open, d.open_votes, n);
+                    square_vote(r.shares[i], d) == VeilState::Unknown
+                        ? "ABSTAINED"
+                        : to_string(square_vote(r.shares[i], d)));
+    std::printf("A square votes CLOSED at %.2f or more, OPEN at %.2f or less, and abstains in between.\n\n",
+                d.closed_threshold, d.open_threshold);
+    std::printf("votes:    %d closed (needs %d), %d open (needs %d), %d abstained, of %d\n", r.closed,
+                d.closed_votes, r.open, d.open_votes, n - r.closed - r.open, n);
     std::printf("verdict:  %s\n", verdict_name(r.verdict));
     if (r.verdict == VeilState::Unknown)
         std::puts("          Not enough votes either way. The last known state would stand.\n"
@@ -353,7 +364,17 @@ int check_video(const Args& a, const Config& cfg, FrameSource& src) {
         hi = std::max(hi, r.average);
         if (r.verdict == VeilState::Unknown) ++neither;
 
-        if (!tracker.update(frame_t, r.verdict)) continue;
+        const bool changed = tracker.update(frame_t, r.verdict);
+        if (a.verbose) {
+            std::printf("  %s  red %.3f  votes: %s  -> %-7s state %s", clock_time(frame_t).c_str(),
+                        r.average, vote_text(r).c_str(), verdict_name(r.verdict),
+                        to_string(tracker.state()));
+            std::printf("  [");
+            for (size_t i = 0; i < r.shares.size(); ++i)
+                std::printf("%s%.2f", i ? " " : "", r.shares[i]);
+            std::puts("]");
+        }
+        if (!changed) continue;
         std::string note;
         bool save_now = false;
         if (tracker.state() == VeilState::Closed) ever_closed = true;
@@ -368,8 +389,8 @@ int check_video(const Args& a, const Config& cfg, FrameSource& src) {
         } else if (tracker.state() == VeilState::Open) {
             note = "  (never seen closed first, ignored)";
         }
-        std::printf("  %s  %-6s  votes: %d closed, %d open%s\n", clock_time(frame_t).c_str(),
-                    to_string(tracker.state()), r.closed, r.open, note.c_str());
+        std::printf("%s  %s  %-6s  votes: %s%s\n", a.verbose ? "=>" : "", clock_time(frame_t).c_str(),
+                    to_string(tracker.state()), vote_text(r).c_str(), note.c_str());
         if (save_now) save_counted(a.save_frame, frame, cfg, r);
     }
 
@@ -487,8 +508,7 @@ int cmd_run(const Args& a, Config& cfg) {
         bool changed = tracker.update(t, r.verdict);
         std::time_t now = std::time(nullptr);
 
-        const std::string votes =
-            std::to_string(r.closed) + " closed, " + std::to_string(r.open) + " open";
+        const std::string votes = vote_text(r);
 
         if (trace.is_open()) {
             trace << local_time_string(now) << "," << fmt(t) << "," << fmt(r.average) << ","

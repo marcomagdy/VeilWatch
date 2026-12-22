@@ -100,6 +100,7 @@ A single square works too. It decides alone.
 | Command | What it does |
 | --- | --- |
 | `check -c CONF frame.png` | Rates one image: CLOSED, OPEN or NEITHER |
+| `check -c CONF video.mp4 --verbose` | Prints every sample as the video is scanned: time, average red share, votes, verdict, state and each square's share |
 | `check -c CONF service.mp4 --at 3735` | Rates the frame at 3735 s (1:02:15) |
 | `check -c CONF service.mp4` | Runs the whole video and lists every change, and where it would fire |
 
