@@ -9,18 +9,22 @@
 
 extern char** environ;
 
-bool run_command(const std::string& cmd, const EnvVars& extra) {
+bool run_command(const std::string& cmd, const EnvVars& extra)
+{
     // Inherit our environment, then add the extras.
     std::vector<std::string> env_strings;
-    for (char** e = environ; *e; ++e) env_strings.emplace_back(*e);
-    for (const auto& [key, value] : extra) env_strings.push_back(key + "=" + value);
+    for (char** e = environ; *e; ++e)
+        env_strings.emplace_back(*e);
+    for (const auto& [key, value] : extra)
+        env_strings.push_back(key + "=" + value);
 
     std::vector<char*> envp;
-    for (auto& s : env_strings) envp.push_back(s.data());
+    for (auto& s : env_strings)
+        envp.push_back(s.data());
     envp.push_back(nullptr);
 
     std::string sh = "/bin/sh", flag = "-c", body = cmd;
-    char* argv[] = {sh.data(), flag.data(), body.data(), nullptr};
+    char* argv[] = { sh.data(), flag.data(), body.data(), nullptr };
 
     pid_t pid = 0;
     int rc = posix_spawn(&pid, "/bin/sh", nullptr, nullptr, argv, envp.data());
@@ -32,13 +36,13 @@ bool run_command(const std::string& cmd, const EnvVars& extra) {
     return true;
 }
 
-void reap_commands() {
+void reap_commands()
+{
     int status = 0;
     pid_t pid;
     while ((pid = waitpid(-1, &status, WNOHANG)) > 0) {
         if (WIFEXITED(status))
-            log_line("command pid " + std::to_string(pid) + " exited with " +
-                     std::to_string(WEXITSTATUS(status)));
+            log_line("command pid " + std::to_string(pid) + " exited with " + std::to_string(WEXITSTATUS(status)));
         else
             log_line("command pid " + std::to_string(pid) + " ended abnormally");
     }

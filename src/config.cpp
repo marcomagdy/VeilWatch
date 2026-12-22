@@ -8,53 +8,68 @@
 
 namespace {
 
-std::string trim(const std::string& s) {
+std::string trim(const std::string& s)
+{
     size_t b = 0, e = s.size();
-    while (b < e && std::isspace(static_cast<unsigned char>(s[b]))) ++b;
-    while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1]))) --e;
+    while (b < e && std::isspace(static_cast<unsigned char>(s[b])))
+        ++b;
+    while (e > b && std::isspace(static_cast<unsigned char>(s[e - 1])))
+        --e;
     return s.substr(b, e - b);
 }
 
-std::string lower(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+std::string lower(std::string s)
+{
+    for (char& c : s)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
 }
 
-bool to_double(const std::string& s, double& out) {
-    if (s.empty()) return false;
+bool to_double(const std::string& s, double& out)
+{
+    if (s.empty())
+        return false;
     char* end = nullptr;
     out = std::strtod(s.c_str(), &end);
     return *end == '\0';
 }
 
-bool to_int(const std::string& s, int& out) {
-    if (s.empty()) return false;
+bool to_int(const std::string& s, int& out)
+{
+    if (s.empty())
+        return false;
     char* end = nullptr;
     long v = std::strtol(s.c_str(), &end, 10);
-    if (*end != '\0') return false;
+    if (*end != '\0')
+        return false;
     out = static_cast<int>(v);
     return true;
 }
 
 // "HH:MM" to minutes after midnight.
-bool to_minutes(const std::string& s, int& out) {
+bool to_minutes(const std::string& s, int& out)
+{
     size_t colon = s.find(':');
-    if (colon == std::string::npos) return false;
+    if (colon == std::string::npos)
+        return false;
     int h = 0, m = 0;
-    if (!to_int(s.substr(0, colon), h) || !to_int(s.substr(colon + 1), m)) return false;
-    if (h < 0 || h > 23 || m < 0 || m > 59) return false;
+    if (!to_int(s.substr(0, colon), h) || !to_int(s.substr(colon + 1), m))
+        return false;
+    if (h < 0 || h > 23 || m < 0 || m > 59)
+        return false;
     out = h * 60 + m;
     return true;
 }
 
 // "all" or a list like "sun,sat".
-bool to_days(const std::string& s, unsigned& mask) {
+bool to_days(const std::string& s, unsigned& mask)
+{
     std::string v = lower(s);
     if (v == "all") {
         mask = 0x7f;
         return true;
     }
-    static const char* names[] = {"sun", "mon", "tue", "wed", "thu", "fri", "sat"};
+    static const char* names[] = { "sun", "mon", "tue", "wed", "thu", "fri", "sat" };
     mask = 0;
     std::stringstream ss(v);
     std::string part;
@@ -67,28 +82,33 @@ bool to_days(const std::string& s, unsigned& mask) {
                 found = true;
             }
         }
-        if (!found) return false;
+        if (!found)
+            return false;
     }
     return mask != 0;
 }
 
-}  // namespace
+} // namespace
 
-bool parse_roi(const std::string& text, cv::Rect& roi) {
+bool parse_roi(const std::string& text, cv::Rect& roi)
+{
     std::vector<int> v;
     std::stringstream ss(text);
     std::string part;
     while (std::getline(ss, part, ',')) {
         int n = 0;
-        if (!to_int(trim(part), n)) return false;
+        if (!to_int(trim(part), n))
+            return false;
         v.push_back(n);
     }
-    if (v.size() != 4) return false;
+    if (v.size() != 4)
+        return false;
     roi = cv::Rect(v[0], v[1], v[2], v[3]);
     return true;
 }
 
-bool load_config(const std::string& path, Config& cfg, std::string& err) {
+bool load_config(const std::string& path, Config& cfg, std::string& err)
+{
     std::ifstream in(path);
     if (!in) {
         err = "cannot open " + path;
@@ -100,7 +120,8 @@ bool load_config(const std::string& path, Config& cfg, std::string& err) {
     while (std::getline(in, line)) {
         ++lineno;
         std::string t = trim(line);
-        if (t.empty() || t[0] == '#') continue;
+        if (t.empty() || t[0] == '#')
+            continue;
 
         size_t eq = t.find('=');
         if (eq == std::string::npos) {
@@ -111,43 +132,67 @@ bool load_config(const std::string& path, Config& cfg, std::string& err) {
         std::string val = trim(t.substr(eq + 1));
         bool ok = true;
 
-        if (key == "source") cfg.source = val;
-        else if (key == "sample_fps") ok = to_double(val, cfg.sample_fps) && cfg.sample_fps > 0;
+        if (key == "source")
+            cfg.source = val;
+        else if (key == "sample_fps")
+            ok = to_double(val, cfg.sample_fps) && cfg.sample_fps > 0;
         else if (key == "roi") {
             cv::Rect r;
             ok = parse_roi(val, r) && r.width >= 0 && r.height >= 0;
             // All zeros is the unset placeholder.
-            if (ok && r.area() > 0) cfg.squares.push_back(r);
+            if (ok && r.area() > 0)
+                cfg.squares.push_back(r);
         }
         else if (key == "frame_size") {
             cv::Rect r;
             ok = parse_roi(val + ",0,0", r);
             cfg.frame_size = cv::Size(r.x, r.y);
         }
-        else if (key == "hue_low_max") ok = to_int(val, cfg.color.hue_low_max);
-        else if (key == "hue_high_min") ok = to_int(val, cfg.color.hue_high_min);
-        else if (key == "sat_min") ok = to_int(val, cfg.color.sat_min);
-        else if (key == "val_min") ok = to_int(val, cfg.color.val_min);
-        else if (key == "val_max") ok = to_int(val, cfg.color.val_max);
-        else if (key == "closed_threshold") ok = to_double(val, cfg.detect.closed_threshold);
-        else if (key == "open_threshold") ok = to_double(val, cfg.detect.open_threshold);
-        else if (key == "closed_votes") ok = to_int(val, cfg.detect.closed_votes) && cfg.detect.closed_votes >= 0;
-        else if (key == "open_votes") ok = to_int(val, cfg.detect.open_votes) && cfg.detect.open_votes >= 0;
-        else if (key == "closed_hold_sec") ok = to_double(val, cfg.detect.closed_hold_sec);
-        else if (key == "open_hold_sec") ok = to_double(val, cfg.detect.open_hold_sec);
+        else if (key == "hue_low_max")
+            ok = to_int(val, cfg.color.hue_low_max);
+        else if (key == "hue_high_min")
+            ok = to_int(val, cfg.color.hue_high_min);
+        else if (key == "sat_min")
+            ok = to_int(val, cfg.color.sat_min);
+        else if (key == "val_min")
+            ok = to_int(val, cfg.color.val_min);
+        else if (key == "val_max")
+            ok = to_int(val, cfg.color.val_max);
+        else if (key == "closed_threshold")
+            ok = to_double(val, cfg.detect.closed_threshold);
+        else if (key == "open_threshold")
+            ok = to_double(val, cfg.detect.open_threshold);
+        else if (key == "closed_votes")
+            ok = to_int(val, cfg.detect.closed_votes) && cfg.detect.closed_votes >= 0;
+        else if (key == "open_votes")
+            ok = to_int(val, cfg.detect.open_votes) && cfg.detect.open_votes >= 0;
+        else if (key == "closed_hold_sec")
+            ok = to_double(val, cfg.detect.closed_hold_sec);
+        else if (key == "open_hold_sec")
+            ok = to_double(val, cfg.detect.open_hold_sec);
         else if (key == "trigger_mode") {
             std::string m = lower(val);
-            if (m == "first_of_day") cfg.trigger.mode = TriggerMode::FirstOfDay;
-            else if (m == "every") cfg.trigger.mode = TriggerMode::Every;
-            else ok = false;
+            if (m == "first_of_day")
+                cfg.trigger.mode = TriggerMode::FirstOfDay;
+            else if (m == "every")
+                cfg.trigger.mode = TriggerMode::Every;
+            else
+                ok = false;
         }
-        else if (key == "day_start") ok = to_minutes(val, cfg.trigger.day_start_min);
-        else if (key == "active_days") ok = to_days(val, cfg.trigger.days_mask);
-        else if (key == "active_from") ok = to_minutes(val, cfg.trigger.active_from_min);
-        else if (key == "active_until") ok = to_minutes(val, cfg.trigger.active_until_min);
-        else if (key == "state_file") cfg.trigger.state_file = val;
-        else if (key == "on_open_command") cfg.on_open_command = val;
-        else if (key == "snapshot_dir") cfg.snapshot_dir = val;
+        else if (key == "day_start")
+            ok = to_minutes(val, cfg.trigger.day_start_min);
+        else if (key == "active_days")
+            ok = to_days(val, cfg.trigger.days_mask);
+        else if (key == "active_from")
+            ok = to_minutes(val, cfg.trigger.active_from_min);
+        else if (key == "active_until")
+            ok = to_minutes(val, cfg.trigger.active_until_min);
+        else if (key == "state_file")
+            cfg.trigger.state_file = val;
+        else if (key == "on_open_command")
+            cfg.on_open_command = val;
+        else if (key == "snapshot_dir")
+            cfg.snapshot_dir = val;
         else {
             err = path + ":" + std::to_string(lineno) + ": unknown key '" + key + "'";
             return false;
@@ -166,7 +211,8 @@ bool load_config(const std::string& path, Config& cfg, std::string& err) {
     return true;
 }
 
-bool resolve_votes(Config& cfg, std::string& err) {
+bool resolve_votes(Config& cfg, std::string& err)
+{
     const int n = static_cast<int>(cfg.squares.size());
     if (n == 0) {
         err = "no roi set. Run calibrate first.";
@@ -176,8 +222,10 @@ bool resolve_votes(Config& cfg, std::string& err) {
     int& open = cfg.detect.open_votes;
     // A person hides some red. Only an opening hides nearly all of it.
     // So closed takes a majority, and open takes four in five, rounded up.
-    if (closed == 0) closed = n / 2 + 1;
-    if (open == 0) open = (4 * n + 4) / 5;
+    if (closed == 0)
+        closed = n / 2 + 1;
+    if (open == 0)
+        open = (4 * n + 4) / 5;
 
     const std::string have = " (there are " + std::to_string(n) + " squares)";
     if (closed > n || open > n) {
@@ -185,8 +233,7 @@ bool resolve_votes(Config& cfg, std::string& err) {
         return false;
     }
     if (closed + open <= n) {
-        err = "closed_votes + open_votes must exceed the number of squares" + have +
-              ", or both could win at once";
+        err = "closed_votes + open_votes must exceed the number of squares" + have + ", or both could win at once";
         return false;
     }
     return true;
@@ -195,15 +242,20 @@ bool resolve_votes(Config& cfg, std::string& err) {
 namespace {
 
 // True if line sets key, as in "key = ...".
-bool sets_key(const std::string& line, const std::string& key) {
+bool sets_key(const std::string& line, const std::string& key)
+{
     std::string t = trim(line);
     return t.rfind(key, 0) == 0 && trim(t.substr(key.size())).rfind('=', 0) == 0;
 }
 
-}  // namespace
+} // namespace
 
-bool save_squares(const std::string& path, const std::vector<cv::Rect>& squares,
-                  const cv::Size& frame, std::string& err) {
+bool save_squares(
+    const std::string& path,
+    const std::vector<cv::Rect>& squares,
+    const cv::Size& frame,
+    std::string& err)
+{
     std::ifstream in(path);
     if (!in) {
         err = "cannot open " + path;
@@ -211,24 +263,27 @@ bool save_squares(const std::string& path, const std::vector<cv::Rect>& squares,
     }
     std::string block;
     for (const cv::Rect& r : squares)
-        block += "roi = " + std::to_string(r.x) + ", " + std::to_string(r.y) + ", " +
-                 std::to_string(r.width) + ", " + std::to_string(r.height) + "\n";
+        block += "roi = " + std::to_string(r.x) + ", " + std::to_string(r.y) + ", " + std::to_string(r.width) + ", " +
+                 std::to_string(r.height) + "\n";
     block += "frame_size = " + std::to_string(frame.width) + ", " + std::to_string(frame.height) + "\n";
 
     // The new block takes the place of the first roi line. Old lines go.
     std::string out, line;
     bool written = false;
     while (std::getline(in, line)) {
-        if (sets_key(line, "frame_size")) continue;
+        if (sets_key(line, "frame_size"))
+            continue;
         if (sets_key(line, "roi")) {
-            if (!written) out += block;
+            if (!written)
+                out += block;
             written = true;
             continue;
         }
         out += line + "\n";
     }
     in.close();
-    if (!written) out += block;
+    if (!written)
+        out += block;
 
     std::ofstream o(path, std::ios::trunc);
     if (!(o << out)) {

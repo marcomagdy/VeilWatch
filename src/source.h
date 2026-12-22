@@ -21,7 +21,7 @@ public:
     FrameSource(const FrameSource&) = delete;
     FrameSource& operator=(const FrameSource&) = delete;
 
-    bool is_file() const { return is_file_; }
+    bool is_file() const { return m_is_file; }
 
     // Live: starts the reader thread. File: opens it. False if a file fails to open.
     bool start();
@@ -39,14 +39,14 @@ private:
     bool open();
     void reader_loop();
 
-    std::string spec_;
-    bool is_file_ = false;
-    cv::VideoCapture cap_;
+    std::string m_spec;
+    bool m_is_file = false;
+    cv::VideoCapture m_cap;
 
-    std::thread reader_;
-    std::atomic<bool> running_{false};
-    std::mutex mu_;
-    cv::Mat newest_;
-    std::uint64_t newest_seq_ = 0;
-    std::atomic<std::int64_t> last_frame_ms_{0};
+    std::thread m_reader;
+    std::atomic<bool> m_running { false };
+    std::mutex m_mu;
+    cv::Mat m_newest;
+    std::uint64_t m_newest_seq = 0;
+    std::atomic<std::int64_t> m_last_frame_ms { 0 };
 };

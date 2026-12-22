@@ -25,9 +25,13 @@
 namespace {
 
 volatile std::sig_atomic_t g_stop = 0;
-void on_signal(int) { g_stop = 1; }
+void on_signal(int)
+{
+    g_stop = 1;
+}
 
-void usage() {
+void usage()
+{
     std::puts(
         "usage:\n"
         "  veilwatch calibrate -c CONFIG [--source SRC] [--image FILE] [--at SEC]\n"
@@ -60,31 +64,51 @@ struct Args {
     bool preview = false, verbose = false, ignore_schedule = false, dry_run = false;
 };
 
-bool parse_args(int argc, char** argv, Args& a) {
-    if (argc < 2) return false;
+bool parse_args(int argc, char** argv, Args& a)
+{
+    if (argc < 2)
+        return false;
     a.command = argv[1];
     for (int i = 2; i < argc; ++i) {
         std::string k = argv[i];
         auto next = [&](std::string& out) {
-            if (i + 1 >= argc) return false;
+            if (i + 1 >= argc)
+                return false;
             out = argv[++i];
             return true;
         };
         std::string tmp;
         bool ok = true;
-        if (k == "-c" || k == "--config") ok = next(a.config);
-        else if (k == "--source") ok = next(a.source);
-        else if (k == "--image") ok = next(a.image);
-        else if (k == "--roi") { ok = next(tmp); a.rois.push_back(tmp); }
-        else if (k == "--save-frame") ok = next(a.save_frame);
-        else if (k == "--trace") ok = next(a.trace);
-        else if (k == "--at") { ok = next(tmp); a.at = std::atof(tmp.c_str()); }
-        else if (k == "--preview") a.preview = true;
-        else if (k == "--verbose") a.verbose = true;
-        else if (k == "--ignore-schedule") a.ignore_schedule = true;
-        else if (k == "--dry-run") a.dry_run = true;
-        else if (k[0] != '-' && a.input.empty()) a.input = k;
-        else ok = false;
+        if (k == "-c" || k == "--config")
+            ok = next(a.config);
+        else if (k == "--source")
+            ok = next(a.source);
+        else if (k == "--image")
+            ok = next(a.image);
+        else if (k == "--roi") {
+            ok = next(tmp);
+            a.rois.push_back(tmp);
+        }
+        else if (k == "--save-frame")
+            ok = next(a.save_frame);
+        else if (k == "--trace")
+            ok = next(a.trace);
+        else if (k == "--at") {
+            ok = next(tmp);
+            a.at = std::atof(tmp.c_str());
+        }
+        else if (k == "--preview")
+            a.preview = true;
+        else if (k == "--verbose")
+            a.verbose = true;
+        else if (k == "--ignore-schedule")
+            a.ignore_schedule = true;
+        else if (k == "--dry-run")
+            a.dry_run = true;
+        else if (k[0] != '-' && a.input.empty())
+            a.input = k;
+        else
+            ok = false;
         if (!ok) {
             std::fprintf(stderr, "bad argument: %s\n", k.c_str());
             return false;
@@ -93,65 +117,89 @@ bool parse_args(int argc, char** argv, Args& a) {
     return !a.config.empty();
 }
 
-std::string fmt(double v, const char* f = "%.3f") {
+std::string fmt(double v, const char* f = "%.3f")
+{
     char buf[32];
     std::snprintf(buf, sizeof buf, f, v);
     return buf;
 }
 
 // Seconds as H:MM:SS.
-std::string clock_time(double sec) {
+std::string clock_time(double sec)
+{
     int s = static_cast<int>(sec);
     char buf[32];
     std::snprintf(buf, sizeof buf, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
     return buf;
 }
 
-bool is_image_file(const std::string& path) {
+bool is_image_file(const std::string& path)
+{
     std::string ext = std::filesystem::path(path).extension().string();
-    for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".webp" ||
-           ext == ".tif" || ext == ".tiff";
+    for (char& c : ext)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".webp" || ext == ".tif" ||
+           ext == ".tiff";
 }
 
 // Warns when a frame differs in size from the one the squares were drawn on.
 // A crop or another resolution puts them over the wrong spots.
-bool frame_matches(const cv::Mat& frame, const Config& cfg) {
-    if (cfg.frame_size.empty() || frame.size() == cfg.frame_size) return true;
-    std::fprintf(stderr,
-                 "WARNING: this frame is %dx%d, but the squares were drawn on a %dx%d frame.\n"
-                 "         The squares are over the wrong spots. Use a full, uncropped frame\n"
-                 "         from the same stream, or recalibrate.\n",
-                 frame.cols, frame.rows, cfg.frame_size.width, cfg.frame_size.height);
+bool frame_matches(const cv::Mat& frame, const Config& cfg)
+{
+    if (cfg.frame_size.empty() || frame.size() == cfg.frame_size)
+        return true;
+    std::fprintf(
+        stderr,
+        "WARNING: this frame is %dx%d, but the squares were drawn on a %dx%d frame.\n"
+        "         The squares are over the wrong spots. Use a full, uncropped frame\n"
+        "         from the same stream, or recalibrate.\n",
+        frame.cols,
+        frame.rows,
+        cfg.frame_size.width,
+        cfg.frame_size.height);
     return false;
 }
 
-cv::Scalar state_color(VeilState s) {
-    if (s == VeilState::Open) return cv::Scalar(0, 255, 0);
-    if (s == VeilState::Closed) return cv::Scalar(0, 0, 255);
+cv::Scalar state_color(VeilState s)
+{
+    if (s == VeilState::Open)
+        return cv::Scalar(0, 255, 0);
+    if (s == VeilState::Closed)
+        return cv::Scalar(0, 0, 255);
     return cv::Scalar(0, 255, 255);
 }
 
 // A state holds over time. A verdict is one look, so Unknown reads as NEITHER.
-const char* verdict_name(VeilState v) { return v == VeilState::Unknown ? "NEITHER" : to_string(v); }
+const char* verdict_name(VeilState v)
+{
+    return v == VeilState::Unknown ? "NEITHER" : to_string(v);
+}
 
 // "7 closed, 1 open, 1 abstained". A square abstains when its red share is between the two
 // thresholds, so it takes no side.
-std::string vote_text(const Reading& r) {
+std::string vote_text(const Reading& r)
+{
     const int abstained = static_cast<int>(r.shares.size()) - r.closed - r.open;
-    return std::to_string(r.closed) + " closed, " + std::to_string(r.open) + " open, " +
-           std::to_string(abstained) + " abstained";
+    return std::to_string(r.closed) + " closed, " + std::to_string(r.open) + " open, " + std::to_string(abstained) +
+           " abstained";
 }
 
-void draw_text(cv::Mat& view, const std::string& text, cv::Point at, double scale, cv::Scalar color) {
+void draw_text(cv::Mat& view, const std::string& text, cv::Point at, double scale, cv::Scalar color)
+{
     cv::putText(view, text, at, cv::FONT_HERSHEY_SIMPLEX, scale, cv::Scalar(0, 0, 0), 4);
     cv::putText(view, text, at, cv::FONT_HERSHEY_SIMPLEX, scale, color, 2);
 }
 
 // Draws each square in the color of its vote, and the result in the corner.
 // With paint, every pixel counted as red turns bright green.
-cv::Mat annotate(const cv::Mat& frame, const Config& cfg, const Reading& r, VeilState state,
-                 const char* label, bool paint) {
+cv::Mat annotate(
+    const cv::Mat& frame,
+    const Config& cfg,
+    const Reading& r,
+    VeilState state,
+    const char* label,
+    bool paint)
+{
     cv::Mat view = frame.clone();
     for (size_t i = 0; i < cfg.squares.size(); ++i) {
         const cv::Rect& sq = cfg.squares[i];
@@ -162,67 +210,88 @@ cv::Mat annotate(const cv::Mat& frame, const Config& cfg, const Reading& r, Veil
         }
         cv::Scalar color = state_color(square_vote(r.shares[i], cfg.detect));
         cv::rectangle(view, sq, color, 2);
-        draw_text(view, std::to_string(i + 1) + ": " + fmt(r.shares[i], "%.2f"),
-                  cv::Point(sq.x, std::max(14, sq.y - 6)), 0.5, color);
+        draw_text(
+            view,
+            std::to_string(i + 1) + ": " + fmt(r.shares[i], "%.2f"),
+            cv::Point(sq.x, std::max(14, sq.y - 6)),
+            0.5,
+            color);
     }
-    std::string text = std::string(label) + "  closed " + std::to_string(r.closed) + " open " +
-                       std::to_string(r.open) + " of " + std::to_string(cfg.squares.size());
+    std::string text = std::string(label) + "  closed " + std::to_string(r.closed) + " open " + std::to_string(r.open) +
+                       " of " + std::to_string(cfg.squares.size());
     draw_text(view, text, cv::Point(10, view.rows - 12), 0.7, state_color(state));
     return view;
 }
 
 // Saves the frame painted, to show what the colors catch and what they miss.
-bool save_counted(const std::string& path, const cv::Mat& frame, const Config& cfg, const Reading& r) {
-    if (!cv::imwrite(path, annotate(frame, cfg, r, r.verdict, verdict_name(r.verdict), true))) return false;
+bool save_counted(const std::string& path, const cv::Mat& frame, const Config& cfg, const Reading& r)
+{
+    if (!cv::imwrite(path, annotate(frame, cfg, r, r.verdict, verdict_name(r.verdict), true)))
+        return false;
     std::printf("saved %s (green = counted as red)\n", path.c_str());
     return true;
 }
 
 // Gets one frame from an image, a file at a time, or a live source.
-bool grab_one_frame(const Args& a, const std::string& source, cv::Mat& frame) {
+bool grab_one_frame(const Args& a, const std::string& source, cv::Mat& frame)
+{
     if (!a.image.empty()) {
         frame = cv::imread(a.image);
         return !frame.empty();
     }
     FrameSource src(source);
-    if (!src.start()) return false;
+    if (!src.start())
+        return false;
     if (src.is_file()) {
         double t = 0;
         return src.frame_at(std::max(0.0, a.at), frame, t);
     }
     std::uint64_t seq = 0;
-    for (int i = 0; i < 300 && !g_stop; ++i) {  // up to 30 s
-        if (src.latest(frame, seq)) return true;
+    for (int i = 0; i < 300 && !g_stop; ++i) { // up to 30 s
+        if (src.latest(frame, seq))
+            return true;
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     return false;
 }
 
 // Says in plain words how each square votes, and who wins.
-void print_verdict(const Reading& r, const Config& cfg) {
+void print_verdict(const Reading& r, const Config& cfg)
+{
     const DetectConfig& d = cfg.detect;
     const int n = static_cast<int>(cfg.squares.size());
     std::puts("square   red share   votes");
     for (int i = 0; i < n; ++i)
-        std::printf("  %2d       %.3f     %s\n", i + 1, r.shares[i],
-                    square_vote(r.shares[i], d) == VeilState::Unknown
-                        ? "ABSTAINED"
-                        : to_string(square_vote(r.shares[i], d)));
-    std::printf("A square votes CLOSED at %.2f or more, OPEN at %.2f or less, and abstains in between.\n\n",
-                d.closed_threshold, d.open_threshold);
-    std::printf("votes:    %d closed (needs %d), %d open (needs %d), %d abstained, of %d\n", r.closed,
-                d.closed_votes, r.open, d.open_votes, n - r.closed - r.open, n);
+        std::printf(
+            "  %2d       %.3f     %s\n",
+            i + 1,
+            r.shares[i],
+            square_vote(r.shares[i], d) == VeilState::Unknown ? "ABSTAINED" : to_string(square_vote(r.shares[i], d)));
+    std::printf(
+        "A square votes CLOSED at %.2f or more, OPEN at %.2f or less, and abstains in between.\n\n",
+        d.closed_threshold,
+        d.open_threshold);
+    std::printf(
+        "votes:    %d closed (needs %d), %d open (needs %d), %d abstained, of %d\n",
+        r.closed,
+        d.closed_votes,
+        r.open,
+        d.open_votes,
+        n - r.closed - r.open,
+        n);
     std::printf("verdict:  %s\n", verdict_name(r.verdict));
     if (r.verdict == VeilState::Unknown)
-        std::puts("          Not enough votes either way. The last known state would stand.\n"
-                  "          Fine if someone is blocking the veil. If the veil is in plain view,\n"
-                  "          move the squares that vote wrong, or adjust the colors.");
+        std::puts(
+            "          Not enough votes either way. The last known state would stand.\n"
+            "          Fine if someone is blocking the veil. If the veil is in plain view,\n"
+            "          move the squares that vote wrong, or adjust the colors.");
 }
 
 // Prints the colors in the squares next to the config's limits, to guide tuning.
-void print_color_stats(const cv::Mat& frame, const Config& cfg) {
+void print_color_stats(const cv::Mat& frame, const Config& cfg)
+{
     const ColorConfig& c = cfg.color;
-    int hist[180] = {};
+    int hist[180] = { };
     double sat_sum = 0, val_sum = 0;
     int n = 0;
     for (const cv::Rect& sq : cfg.squares) {
@@ -231,7 +300,8 @@ void print_color_stats(const cv::Mat& frame, const Config& cfg) {
         for (int y = 0; y < hsv.rows; ++y) {
             for (int x = 0; x < hsv.cols; ++x) {
                 cv::Vec3b p = hsv.at<cv::Vec3b>(y, x);
-                if (p[1] < 50 || p[2] < 15) continue;  // skip grey and black
+                if (p[1] < 50 || p[2] < 15)
+                    continue; // skip grey and black
                 ++hist[p[0]];
                 sat_sum += p[1];
                 val_sum += p[2];
@@ -246,35 +316,37 @@ void print_color_stats(const cv::Mat& frame, const Config& cfg) {
     }
     int mode = 0;
     for (int h = 1; h < 180; ++h)
-        if (hist[h] > hist[mode]) mode = h;
-    std::printf("  most common hue:    %3d   counts as red if <= %d or >= %d\n", mode,
-                c.hue_low_max, c.hue_high_min);
+        if (hist[h] > hist[mode])
+            mode = h;
+    std::printf("  most common hue:    %3d   counts as red if <= %d or >= %d\n", mode, c.hue_low_max, c.hue_high_min);
     std::printf("  average saturation: %3.0f   counts as red if >= %d\n", sat_sum / n, c.sat_min);
-    std::printf("  average brightness: %3.0f   counts as red if %d to %d\n", val_sum / n, c.val_min,
-                c.val_max);
+    std::printf("  average brightness: %3.0f   counts as red if %d to %d\n", val_sum / n, c.val_min, c.val_max);
     std::puts("  These are averages over every colored pixel, gold included.");
 }
 
 // Lets the user drag squares one at a time. Those already picked stay in view.
-std::vector<cv::Rect> pick_squares(const cv::Mat& frame) {
+std::vector<cv::Rect> pick_squares(const cv::Mat& frame)
+{
     const char* title = "veilwatch: drag a square, ENTER adds it, ENTER alone finishes";
-    std::puts("Drag a square on plain veil and press ENTER to add it. Repeat, spread out.\n"
-              "Press ENTER without dragging to finish.");
+    std::puts(
+        "Drag a square on plain veil and press ENTER to add it. Repeat, spread out.\n"
+        "Press ENTER without dragging to finish.");
     std::vector<cv::Rect> squares;
     cv::Mat view = frame.clone();
     for (;;) {
         cv::Rect r = cv::selectROI(title, view, false, false);
-        if (r.area() == 0) break;
+        if (r.area() == 0)
+            break;
         squares.push_back(r);
         cv::rectangle(view, r, cv::Scalar(0, 255, 255), 2);
-        draw_text(view, std::to_string(squares.size()), cv::Point(r.x + 4, r.y + 18), 0.5,
-                  cv::Scalar(0, 255, 255));
+        draw_text(view, std::to_string(squares.size()), cv::Point(r.x + 4, r.y + 18), 0.5, cv::Scalar(0, 255, 255));
     }
     cv::destroyAllWindows();
     return squares;
 }
 
-int cmd_calibrate(const Args& a, Config& cfg) {
+int cmd_calibrate(const Args& a, Config& cfg)
+{
     std::string source = a.source.empty() ? cfg.source : a.source;
     cv::Mat frame;
     if (!grab_one_frame(a, source, frame)) {
@@ -285,7 +357,8 @@ int cmd_calibrate(const Args& a, Config& cfg) {
 
     // Headless: save the raw frame, so coordinates can be read in an image editor.
     if (!a.save_frame.empty() && a.rois.empty()) {
-        if (!cv::imwrite(a.save_frame, frame)) return 1;
+        if (!cv::imwrite(a.save_frame, frame))
+            return 1;
         std::printf("saved %s. Read x,y,w,h for each square from it and pass --roi.\n", a.save_frame.c_str());
         return 0;
     }
@@ -293,7 +366,8 @@ int cmd_calibrate(const Args& a, Config& cfg) {
     std::vector<cv::Rect> squares;
     if (a.rois.empty()) {
         squares = pick_squares(frame);
-    } else {
+    }
+    else {
         for (const std::string& text : a.rois) {
             cv::Rect r;
             if (!parse_roi(text, r)) {
@@ -322,22 +396,30 @@ int cmd_calibrate(const Args& a, Config& cfg) {
         std::fprintf(stderr, "%s\n", err.c_str());
         return 1;
     }
-    std::printf("saved %d square%s to %s\n\n", static_cast<int>(squares.size()),
-                squares.size() == 1 ? "" : "s", a.config.c_str());
+    std::printf(
+        "saved %d square%s to %s\n\n",
+        static_cast<int>(squares.size()),
+        squares.size() == 1 ? "" : "s",
+        a.config.c_str());
 
     Reading r;
-    if (!read_veil(frame, cfg, r)) return 1;
+    if (!read_veil(frame, cfg, r))
+        return 1;
     print_verdict(r, cfg);
     print_color_stats(frame, cfg);
-    if (!a.save_frame.empty()) save_counted(a.save_frame, frame, cfg, r);
+    if (!a.save_frame.empty())
+        save_counted(a.save_frame, frame, cfg, r);
 
-    std::printf("\nThis frame should be CLOSED. Next, test an open frame:\n"
-                "  veilwatch check -c %s OPEN_IMAGE_OR_VIDEO\n", a.config.c_str());
+    std::printf(
+        "\nThis frame should be CLOSED. Next, test an open frame:\n"
+        "  veilwatch check -c %s OPEN_IMAGE_OR_VIDEO\n",
+        a.config.c_str());
     return 0;
 }
 
 // Runs a whole video through the tracker and reports every change.
-int check_video(const Args& a, const Config& cfg, FrameSource& src) {
+int check_video(const Args& a, const Config& cfg, FrameSource& src)
+{
     const double period = 1.0 / cfg.sample_fps;
     bool first_only = cfg.trigger.mode == TriggerMode::FirstOfDay;
     VeilTracker tracker(cfg.detect);
@@ -355,43 +437,57 @@ int check_video(const Args& a, const Config& cfg, FrameSource& src) {
         }
         Reading r;
         if (!read_veil(frame, cfg, r)) {
-            std::fprintf(stderr, "a square is outside the %dx%d frame. Recalibrate.\n", frame.cols,
-                         frame.rows);
+            std::fprintf(stderr, "a square is outside the %dx%d frame. Recalibrate.\n", frame.cols, frame.rows);
             return 1;
         }
         ++samples;
         lo = std::min(lo, r.average);
         hi = std::max(hi, r.average);
-        if (r.verdict == VeilState::Unknown) ++neither;
+        if (r.verdict == VeilState::Unknown)
+            ++neither;
 
         const bool changed = tracker.update(frame_t, r.verdict);
         if (a.verbose) {
-            std::printf("  %s  red %.3f  votes: %s  -> %-7s state %s", clock_time(frame_t).c_str(),
-                        r.average, vote_text(r).c_str(), verdict_name(r.verdict),
-                        to_string(tracker.state()));
+            std::printf(
+                "  %s  red %.3f  votes: %s  -> %-7s state %s",
+                clock_time(frame_t).c_str(),
+                r.average,
+                vote_text(r).c_str(),
+                verdict_name(r.verdict),
+                to_string(tracker.state()));
             std::printf("  [");
             for (size_t i = 0; i < r.shares.size(); ++i)
                 std::printf("%s%.2f", i ? " " : "", r.shares[i]);
             std::puts("]");
         }
-        if (!changed) continue;
+        if (!changed)
+            continue;
         std::string note;
         bool save_now = false;
-        if (tracker.state() == VeilState::Closed) ever_closed = true;
+        if (tracker.state() == VeilState::Closed)
+            ever_closed = true;
         if (tracker.state() == VeilState::Open && tracker.previous() == VeilState::Closed) {
             if (fires == 0 || !first_only) {
                 note = "  <- would fire";
                 save_now = fires == 0 && !a.save_frame.empty();
-            } else {
+            }
+            else {
                 note = "  (not first of the day, ignored)";
             }
             ++fires;
-        } else if (tracker.state() == VeilState::Open) {
+        }
+        else if (tracker.state() == VeilState::Open) {
             note = "  (never seen closed first, ignored)";
         }
-        std::printf("%s  %s  %-6s  votes: %s%s\n", a.verbose ? "=>" : "", clock_time(frame_t).c_str(),
-                    to_string(tracker.state()), vote_text(r).c_str(), note.c_str());
-        if (save_now) save_counted(a.save_frame, frame, cfg, r);
+        std::printf(
+            "%s  %s  %-6s  votes: %s%s\n",
+            a.verbose ? "=>" : "",
+            clock_time(frame_t).c_str(),
+            to_string(tracker.state()),
+            vote_text(r).c_str(),
+            note.c_str());
+        if (save_now)
+            save_counted(a.save_frame, frame, cfg, r);
     }
 
     if (samples == 0) {
@@ -401,15 +497,17 @@ int check_video(const Args& a, const Config& cfg, FrameSource& src) {
     std::printf("\n%d samples. Average red share ranged %.3f to %.3f.\n", samples, lo, hi);
     std::printf("%.0f%% of samples were NEITHER (too few votes either way).\n", 100.0 * neither / samples);
     if (!ever_closed)
-        std::puts("The veil never registered as CLOSED, so nothing would fire. "
-                  "Check a closed frame with --at.");
+        std::puts(
+            "The veil never registered as CLOSED, so nothing would fire. "
+            "Check a closed frame with --at.");
     else if (fires == 0)
         std::puts("The veil never registered as OPEN after being closed, so nothing would fire.");
     std::puts("Days, hours and the state file are ignored here.");
     return 0;
 }
 
-int cmd_check(const Args& a, Config& cfg) {
+int cmd_check(const Args& a, Config& cfg)
+{
     if (a.input.empty()) {
         std::fprintf(stderr, "check needs an image or video file\n");
         return 2;
@@ -428,12 +526,14 @@ int cmd_check(const Args& a, Config& cfg) {
             std::fprintf(stderr, "cannot read %s\n", a.input.c_str());
             return 1;
         }
-    } else {
+    }
+    else {
         if (!src.is_file() || !src.start()) {
             std::fprintf(stderr, "cannot open video %s\n", a.input.c_str());
             return 1;
         }
-        if (a.at < 0) return check_video(a, cfg, src);
+        if (a.at < 0)
+            return check_video(a, cfg, src);
         double t = 0;
         if (!src.frame_at(a.at, frame, t)) {
             std::fprintf(stderr, "no frame at %.1f s\n", a.at);
@@ -447,18 +547,23 @@ int cmd_check(const Args& a, Config& cfg) {
     std::puts("");
     Reading r;
     if (!read_veil(frame, cfg, r)) {
-        std::fprintf(stderr, "the squares do not fit this frame. Use a full frame from the "
-                             "same stream, not a crop.\n");
+        std::fprintf(
+            stderr,
+            "the squares do not fit this frame. Use a full frame from the "
+            "same stream, not a crop.\n");
         return 1;
     }
     print_verdict(r, cfg);
     print_color_stats(frame, cfg);
-    if (!a.save_frame.empty()) save_counted(a.save_frame, frame, cfg, r);
+    if (!a.save_frame.empty())
+        save_counted(a.save_frame, frame, cfg, r);
     return 0;
 }
 
-int cmd_run(const Args& a, Config& cfg) {
-    if (!a.source.empty()) cfg.source = a.source;
+int cmd_run(const Args& a, Config& cfg)
+{
+    if (!a.source.empty())
+        cfg.source = a.source;
     if (cfg.source.empty()) {
         std::fprintf(stderr, "no source set\n");
         return 1;
@@ -482,7 +587,8 @@ int cmd_run(const Args& a, Config& cfg) {
     if (!a.trace.empty()) {
         trace.open(a.trace, std::ios::trunc);
         trace << "wall_time,t_sec,red_share,state,closed_votes,open_votes";
-        for (size_t i = 1; i <= cfg.squares.size(); ++i) trace << ",square_" << i;
+        for (size_t i = 1; i <= cfg.squares.size(); ++i)
+            trace << ",square_" << i;
         trace << "\n";
     }
 
@@ -494,8 +600,9 @@ int cmd_run(const Args& a, Config& cfg) {
         Reading r;
         if (!read_veil(frame, cfg, r)) {
             if (!square_warned)
-                log_line("a square is outside the " + std::to_string(frame.cols) + "x" +
-                         std::to_string(frame.rows) + " frame. Recalibrate.");
+                log_line(
+                    "a square is outside the " + std::to_string(frame.cols) + "x" + std::to_string(frame.rows) +
+                    " frame. Recalibrate.");
             square_warned = true;
             return;
         }
@@ -513,16 +620,19 @@ int cmd_run(const Args& a, Config& cfg) {
         if (trace.is_open()) {
             trace << local_time_string(now) << "," << fmt(t) << "," << fmt(r.average) << ","
                   << to_string(tracker.state()) << "," << r.closed << "," << r.open;
-            for (double share : r.shares) trace << "," << fmt(share);
+            for (double share : r.shares)
+                trace << "," << fmt(share);
             trace << "\n";
         }
         if (a.verbose)
-            log_line("t=" + fmt(t, "%.1f") + " red=" + fmt(r.average) + " votes: " + votes + "  " +
-                     to_string(tracker.state()));
+            log_line(
+                "t=" + fmt(t, "%.1f") + " red=" + fmt(r.average) + " votes: " + votes + "  " +
+                to_string(tracker.state()));
 
         if (changed) {
-            log_line(std::string("veil ") + to_string(tracker.state()) + " (votes: " + votes +
-                     ", t=" + fmt(t, "%.1f") + ")");
+            log_line(
+                std::string("veil ") + to_string(tracker.state()) + " (votes: " + votes + ", t=" + fmt(t, "%.1f") +
+                ")");
 
             // Fire only on a seen CLOSED -> OPEN change. Starting up with the
             // veil already open fires nothing.
@@ -530,24 +640,27 @@ int cmd_run(const Args& a, Config& cfg) {
                 std::string why;
                 if (!schedule.should_fire(now, why)) {
                     log_line("opening ignored: " + why);
-                } else {
+                }
+                else {
                     std::string snap;
                     if (!cfg.snapshot_dir.empty()) {
                         std::error_code ec;
                         std::filesystem::create_directories(cfg.snapshot_dir, ec);
-                        snap = cfg.snapshot_dir + "/opened-" +
-                               local_time_string(now, "%Y%m%d-%H%M%S") + ".jpg";
+                        snap = cfg.snapshot_dir + "/opened-" + local_time_string(now, "%Y%m%d-%H%M%S") + ".jpg";
                         if (!cv::imwrite(snap, annotate(frame, cfg, r, tracker.state(), "OPEN", false)))
                             snap.clear();
                     }
                     log_line("TRIGGER: veil opened" + (snap.empty() ? "" : ", snapshot " + snap));
                     if (a.dry_run || cfg.on_open_command.empty()) {
                         log_line("no command run" + std::string(a.dry_run ? " (dry run)" : ""));
-                    } else {
-                        run_command(cfg.on_open_command, {{"VEILWATCH_EVENT", "opened"},
-                                                          {"VEILWATCH_TIME", local_time_string(now)},
-                                                          {"VEILWATCH_RED_SHARE", fmt(r.average)},
-                                                          {"VEILWATCH_SNAPSHOT", snap}});
+                    }
+                    else {
+                        run_command(
+                            cfg.on_open_command,
+                            { { "VEILWATCH_EVENT", "opened" },
+                              { "VEILWATCH_TIME", local_time_string(now) },
+                              { "VEILWATCH_RED_SHARE", fmt(r.average) },
+                              { "VEILWATCH_SNAPSHOT", snap } });
                     }
                     schedule.mark_fired(now);
                 }
@@ -555,12 +668,11 @@ int cmd_run(const Args& a, Config& cfg) {
         }
 
         if (a.preview) {
-            cv::imshow("veilwatch",
-                       annotate(frame, cfg, r, tracker.state(), to_string(tracker.state()), false));
-            cv::imshow("veilwatch: counted as red",
-                       annotate(frame, cfg, r, r.verdict, verdict_name(r.verdict), true));
+            cv::imshow("veilwatch", annotate(frame, cfg, r, tracker.state(), to_string(tracker.state()), false));
+            cv::imshow("veilwatch: counted as red", annotate(frame, cfg, r, r.verdict, verdict_name(r.verdict), true));
             int key = cv::waitKey(1);
-            if (key == 'q' || key == 27) g_stop = 1;
+            if (key == 'q' || key == 27)
+                g_stop = 1;
         }
     };
 
@@ -575,7 +687,8 @@ int cmd_run(const Args& a, Config& cfg) {
             t = frame_t + period;
         }
         log_line("end of file");
-    } else {
+    }
+    else {
         using clock = std::chrono::steady_clock;
         const auto start = clock::now();
         const auto step = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(period));
@@ -606,9 +719,10 @@ int cmd_run(const Args& a, Config& cfg) {
     return 0;
 }
 
-}  // namespace
+} // namespace
 
-int main(int argc, char** argv) {
+int main(int argc, char** argv)
+{
     Args args;
     bool parsed = parse_args(argc, argv, args);
     bool known = args.command == "calibrate" || args.command == "check" || args.command == "run";
@@ -627,7 +741,9 @@ int main(int argc, char** argv) {
     std::signal(SIGINT, on_signal);
     std::signal(SIGTERM, on_signal);
 
-    if (args.command == "calibrate") return cmd_calibrate(args, cfg);
-    if (args.command == "check") return cmd_check(args, cfg);
+    if (args.command == "calibrate")
+        return cmd_calibrate(args, cfg);
+    if (args.command == "check")
+        return cmd_check(args, cfg);
     return cmd_run(args, cfg);
 }

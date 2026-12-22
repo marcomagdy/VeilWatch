@@ -19,7 +19,7 @@ private:
     // Calendar date of the service day. The day rolls over at day_start.
     std::string day_key(std::time_t now) const;
 
-    TriggerConfig cfg_;
-    bool ignore_window_;
-    std::string last_fired_day_;
+    TriggerConfig m_cfg;
+    bool m_ignore_window;
+    std::string m_last_fired_day;
 };
