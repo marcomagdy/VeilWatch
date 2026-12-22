@@ -113,7 +113,12 @@ bool load_config(const std::string& path, Config& cfg, std::string& err) {
 
         if (key == "source") cfg.source = val;
         else if (key == "sample_fps") ok = to_double(val, cfg.sample_fps) && cfg.sample_fps > 0;
-        else if (key == "roi") ok = parse_roi(val, cfg.roi);
+        else if (key == "roi") {
+            cv::Rect r;
+            ok = parse_roi(val, r) && r.width >= 0 && r.height >= 0;
+            // All zeros is the unset placeholder.
+            if (ok && r.area() > 0) cfg.squares.push_back(r);
+        }
         else if (key == "frame_size") {
             cv::Rect r;
             ok = parse_roi(val + ",0,0", r);
@@ -126,6 +131,8 @@ bool load_config(const std::string& path, Config& cfg, std::string& err) {
         else if (key == "val_max") ok = to_int(val, cfg.color.val_max);
         else if (key == "closed_threshold") ok = to_double(val, cfg.detect.closed_threshold);
         else if (key == "open_threshold") ok = to_double(val, cfg.detect.open_threshold);
+        else if (key == "closed_votes") ok = to_int(val, cfg.detect.closed_votes) && cfg.detect.closed_votes >= 0;
+        else if (key == "open_votes") ok = to_int(val, cfg.detect.open_votes) && cfg.detect.open_votes >= 0;
         else if (key == "closed_hold_sec") ok = to_double(val, cfg.detect.closed_hold_sec);
         else if (key == "open_hold_sec") ok = to_double(val, cfg.detect.open_hold_sec);
         else if (key == "trigger_mode") {
@@ -159,6 +166,32 @@ bool load_config(const std::string& path, Config& cfg, std::string& err) {
     return true;
 }
 
+bool resolve_votes(Config& cfg, std::string& err) {
+    const int n = static_cast<int>(cfg.squares.size());
+    if (n == 0) {
+        err = "no roi set. Run calibrate first.";
+        return false;
+    }
+    int& closed = cfg.detect.closed_votes;
+    int& open = cfg.detect.open_votes;
+    // A person hides some red. Only an opening hides nearly all of it.
+    // So closed takes a majority, and open takes four in five, rounded up.
+    if (closed == 0) closed = n / 2 + 1;
+    if (open == 0) open = (4 * n + 4) / 5;
+
+    const std::string have = " (there are " + std::to_string(n) + " squares)";
+    if (closed > n || open > n) {
+        err = "closed_votes and open_votes cannot exceed the number of squares" + have;
+        return false;
+    }
+    if (closed + open <= n) {
+        err = "closed_votes + open_votes must exceed the number of squares" + have +
+              ", or both could win at once";
+        return false;
+    }
+    return true;
+}
+
 namespace {
 
 // True if line sets key, as in "key = ...".
@@ -169,32 +202,33 @@ bool sets_key(const std::string& line, const std::string& key) {
 
 }  // namespace
 
-bool save_roi(const std::string& path, const cv::Rect& roi, const cv::Size& frame,
-              std::string& err) {
+bool save_squares(const std::string& path, const std::vector<cv::Rect>& squares,
+                  const cv::Size& frame, std::string& err) {
     std::ifstream in(path);
     if (!in) {
         err = "cannot open " + path;
         return false;
     }
-    std::string roi_line = "roi = " + std::to_string(roi.x) + ", " + std::to_string(roi.y) + ", " +
-                           std::to_string(roi.width) + ", " + std::to_string(roi.height);
-    std::string size_line =
-        "frame_size = " + std::to_string(frame.width) + ", " + std::to_string(frame.height);
+    std::string block;
+    for (const cv::Rect& r : squares)
+        block += "roi = " + std::to_string(r.x) + ", " + std::to_string(r.y) + ", " +
+                 std::to_string(r.width) + ", " + std::to_string(r.height) + "\n";
+    block += "frame_size = " + std::to_string(frame.width) + ", " + std::to_string(frame.height) + "\n";
 
-    // Replace the roi line. Drop any old frame_size line; it goes right after roi.
+    // The new block takes the place of the first roi line. Old lines go.
     std::string out, line;
-    bool replaced = false;
+    bool written = false;
     while (std::getline(in, line)) {
         if (sets_key(line, "frame_size")) continue;
-        if (!replaced && sets_key(line, "roi")) {
-            out += roi_line + "\n" + size_line + "\n";
-            replaced = true;
-        } else {
-            out += line + "\n";
+        if (sets_key(line, "roi")) {
+            if (!written) out += block;
+            written = true;
+            continue;
         }
+        out += line + "\n";
     }
     in.close();
-    if (!replaced) out += roi_line + "\n" + size_line + "\n";
+    if (!written) out += block;
 
     std::ofstream o(path, std::ios::trunc);
     if (!(o << out)) {

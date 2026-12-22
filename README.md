@@ -1,12 +1,12 @@
 # veilwatch
 
-Watches a fixed rectangle of a video feed. When the crimson veil in that rectangle
-opens, it runs a command.
+Watches a few small squares on the veil in a video feed. When the veil opens, it runs a
+command.
 
-It needs no machine learning. Each sample measures the share of crimson pixels in the
-rectangle. A small state machine turns that number into CLOSED or OPEN. A reading must
-hold for a few seconds before the state changes, so a person walking past or a deacon
-censing does not count as an opening.
+It needs no machine learning. Each sample measures the share of crimson pixels in every
+square, and the squares vote. A person in front of the veil blocks some squares, and the
+rest outvote them. A verdict must hold for a few seconds before the state changes, so
+someone walking past does not count as an opening.
 
 ## Build
 
@@ -32,25 +32,25 @@ The binary is `build/veilwatch`.
 ## Set up
 
 1. Copy `config/veilwatch.conf` and set `source` to your camera or OBS output.
-2. Pick the veil rectangle while the veil is **closed**:
+2. Pick the squares while the veil is **closed** and nobody is in front of it:
 
    ```bash
    build/veilwatch calibrate -c veilwatch.conf
    ```
 
-   Drag a box over the veil and press ENTER. Keep it on a plain part of the veil, high
-   enough to miss heads. The rectangle is saved to the config, and the colors it found
-   are printed.
+   Drag a square and press ENTER to add it. Repeat, then press ENTER without dragging to
+   finish. This replaces any squares already in the config. See
+   [Placing the squares](#placing-the-squares).
 
    On a machine with no screen, save a frame, read the coordinates in an image editor,
-   then pass them in:
+   then pass `--roi` once per square:
 
    ```bash
    build/veilwatch calibrate -c veilwatch.conf --save-frame frame.jpg
    ```
 
    ```bash
-   build/veilwatch calibrate -c veilwatch.conf --roi 830,210,240,300
+   build/veilwatch calibrate -c veilwatch.conf --roi 830,210,60,90 --roi 830,400,60,90 --roi 1010,210,60,90
    ```
 
    To work from a screenshot instead of the stream, add `--image screenshot.png`.
@@ -67,9 +67,35 @@ The binary is `build/veilwatch`.
    build/veilwatch run -c veilwatch.conf --preview --verbose --dry-run
    ```
 
+## Placing the squares
+
+- Use 5 to 7. With fewer, one person can sway the vote.
+- Spread them so one person cannot cover more than two. Go wide and high: both side
+  bands, above head height where you can.
+- Keep each on plain fabric, off embroidery and lettering.
+- Do not overlap them. It is allowed and nothing breaks, but squares that share fabric
+  are blocked together, so one person takes two votes. Leave gaps between them.
+- They need not be the same size, or square. Each one gets one vote whatever its size.
+- Avoid the spot where the open veil gathers. It stays red there and votes CLOSED.
+
+## How the vote works
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `closed_threshold` | `0.60` | A square this red votes CLOSED |
+| `open_threshold` | `0.25` | A square with this little red votes OPEN |
+| `closed_votes` | more than half | Votes needed for CLOSED |
+| `open_votes` | four in five, rounded up | Votes needed for OPEN |
+
+With 6 squares that is 4 votes for CLOSED and 5 for OPEN. OPEN asks for more because a
+person hides some of the red, while an opening takes nearly all of it. When neither side
+has enough, nothing changes and the last state stands.
+
+A single square works too. It decides alone.
+
 ## Check
 
-`check` tests the saved rectangle and colors. It never changes the config.
+`check` tests the saved squares and colors. It never changes the config.
 
 | Command | What it does |
 | --- | --- |
@@ -77,17 +103,13 @@ The binary is `build/veilwatch`.
 | `check -c CONF service.mp4 --at 3735` | Rates the frame at 3735 s (1:02:15) |
 | `check -c CONF service.mp4` | Runs the whole video and lists every change, and where it would fire |
 
-Add `--save-frame out.png` to save the frame with every pixel counted as red painted
-green. On a whole video it saves the frame where it would fire. This is the quickest way
+It prints how each square votes. Add `--save-frame out.png` to save the frame with every
+pixel counted as red painted green, and each square outlined by its vote. On a whole video it saves the frame where it would fire. This is the quickest way
 to see what the colors catch and what they miss.
 
-What the verdicts mean:
-
-- **CLOSED**: red share at or above `closed_threshold`. A closed frame should be here, well clear of it.
-- **OPEN**: red share at or below `open_threshold`. An open frame should be here.
-- **NEITHER**: in between. A frame like this changes nothing. If a closed veil reads
-  NEITHER, it never registers as closed and nothing fires. Move the rectangle onto plain
-  red, away from embroidery and lettering, or adjust the colors.
+Check three frames: closed, open, and closed with someone in front. The first should read
+CLOSED and the second OPEN, with every square agreeing. The third should read CLOSED or
+NEITHER, never OPEN. If it reads OPEN, spread the squares out more.
 
 Images must be full, uncropped frames from the same stream. Calibrate records the frame
 size, and `check` and `run` warn when a frame differs.
@@ -106,7 +128,7 @@ Options for `run`:
 | Option | Effect |
 | --- | --- |
 | `--source SRC` | Override the source in the config |
-| `--preview` | Show the frame, the rectangle and the red mask. `q` quits |
+| `--preview` | Show the squares, their votes and the pixels counted as red. `q` quits |
 | `--verbose` | Log every sample |
 | `--trace FILE.csv` | Write every sample to CSV, for tuning |
 | `--ignore-schedule` | Ignore days and hours (for testing) |
@@ -121,15 +143,18 @@ build/veilwatch run -c veilwatch.conf --source service.mp4 --ignore-schedule --d
 ```
 
 A file is read as fast as the machine allows, so a full service takes about a minute.
-Open `t.csv` in a spreadsheet and chart `red_share`.
+Open `t.csv` in a spreadsheet. `red_share` is the average, and `square_1` onward show
+each square, so a bad one stands out.
 
 - **The open state never registers:** warm colors behind the veil (gold, wood, brown)
   sit close to red. Narrow the hue range first (`hue_low_max = 5`, `hue_high_min = 170`),
   then raise `sat_min`. Loosen `open_threshold` only as a last resort.
 - **The closed share is low:** the range is too narrow for your veil, or the lighting is
   dim. Use the hue that calibrate printed. Lower `val_min` for a dark veil.
-- **False openings:** raise `open_hold_sec`, or move the rectangle away from where
-  people stand.
+- **False openings:** spread the squares wider or higher, add more, or raise `open_votes`.
+  Raise `open_hold_sec` if people only pass by.
+- **The opening is missed:** one square may still see red when the veil is open. Run
+  `check` on an open frame, then move that square or lower `open_votes`.
 
 ## Sources
 
@@ -156,7 +181,7 @@ If a live stream drops, veilwatch reconnects on its own with a growing backoff (
 | --- | --- |
 | `VEILWATCH_EVENT` | `opened` |
 | `VEILWATCH_TIME` | Local time, `YYYY-MM-DD HH:MM:SS` |
-| `VEILWATCH_RED_SHARE` | Red share at the moment it fired |
+| `VEILWATCH_RED_SHARE` | Average red share of the squares when it fired |
 | `VEILWATCH_SNAPSHOT` | Path of the saved JPEG, or empty |
 
 ## When it fires
@@ -173,6 +198,8 @@ To fire again on the same day (after a test, for example), delete the state file
 
 ## Limits
 
+- A person who covers nearly every square still looks like an opening. If squares cannot
+  be placed to avoid that, see the [plan for a small model](docs/model-plan.md).
 - The camera must not move. If it pans, zooms or switches angle, recalibrate.
 - POSIX only for now (Linux, macOS). Porting to Windows means replacing `posix_spawn`
   and `localtime_r` in `action.cpp`, `schedule.cpp` and `log.h`.

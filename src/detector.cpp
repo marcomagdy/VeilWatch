@@ -31,14 +31,37 @@ const char* to_string(VeilState s) {
     }
 }
 
-bool VeilTracker::update(double t, double f) {
+VeilState square_vote(double f, const DetectConfig& cfg) {
+    if (f >= cfg.closed_threshold) return VeilState::Closed;
+    if (f <= cfg.open_threshold) return VeilState::Open;
+    return VeilState::Unknown;
+}
+
+bool read_veil(const cv::Mat& bgr, const Config& cfg, Reading& out) {
+    out = Reading{};
+    for (const cv::Rect& sq : cfg.squares) {
+        double f = crimson_fraction(bgr, sq, cfg.color);
+        if (f < 0) return false;
+        out.shares.push_back(f);
+        out.average += f / cfg.squares.size();
+        VeilState v = square_vote(f, cfg.detect);
+        if (v == VeilState::Closed) ++out.closed;
+        if (v == VeilState::Open) ++out.open;
+    }
+    if (out.shares.empty()) return false;
+    if (out.closed >= cfg.detect.closed_votes) out.verdict = VeilState::Closed;
+    else if (out.open >= cfg.detect.open_votes) out.verdict = VeilState::Open;
+    return true;
+}
+
+bool VeilTracker::update(double t, VeilState verdict) {
     // Start or reset each streak.
-    if (f >= cfg_.closed_threshold) {
+    if (verdict == VeilState::Closed) {
         if (closed_since_ < 0) closed_since_ = t;
     } else {
         closed_since_ = -1;
     }
-    if (f >= 0 && f <= cfg_.open_threshold) {
+    if (verdict == VeilState::Open) {
         if (open_since_ < 0) open_since_ = t;
     } else {
         open_since_ = -1;

@@ -20,6 +20,7 @@
 #include <fstream>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -30,16 +31,17 @@ void usage() {
     std::puts(
         "usage:\n"
         "  veilwatch calibrate -c CONFIG [--source SRC] [--image FILE] [--at SEC]\n"
-        "                      [--roi X,Y,W,H] [--save-frame FILE]\n"
+        "                      [--roi X,Y,W,H]... [--save-frame FILE]\n"
         "  veilwatch check -c CONFIG IMAGE_OR_VIDEO [--at SEC] [--save-frame FILE]\n"
         "  veilwatch run -c CONFIG [--source SRC] [--preview] [--verbose]\n"
         "                [--trace FILE.csv] [--ignore-schedule] [--dry-run]\n"
         "\n"
-        "calibrate  Pick the veil rectangle and save it to the config.\n"
-        "           Drag a box and press ENTER, or pass --roi on a headless machine.\n"
+        "calibrate  Pick squares on the veil and save them to the config. They vote.\n"
+        "           Drag a box and press ENTER to add it. ENTER with no box finishes.\n"
+        "           On a headless machine pass --roi once for each square.\n"
         "           --image uses a screenshot. --at picks a time in a video file.\n"
         "           --save-frame alone saves the frame and exits.\n"
-        "check      Test the saved rectangle and colors. Changes nothing.\n"
+        "check      Test the saved squares and colors. Changes nothing.\n"
         "           An image, or a video frame with --at: says CLOSED, OPEN or NEITHER.\n"
         "           A whole video: lists every change and where it would fire.\n"
         "           --save-frame writes the frame with counted pixels painted green.\n"
@@ -51,7 +53,8 @@ void usage() {
 }
 
 struct Args {
-    std::string command, config, source, image, roi, save_frame, trace, input;
+    std::string command, config, source, image, save_frame, trace, input;
+    std::vector<std::string> rois;
     double at = -1;
     bool preview = false, verbose = false, ignore_schedule = false, dry_run = false;
 };
@@ -71,7 +74,7 @@ bool parse_args(int argc, char** argv, Args& a) {
         if (k == "-c" || k == "--config") ok = next(a.config);
         else if (k == "--source") ok = next(a.source);
         else if (k == "--image") ok = next(a.image);
-        else if (k == "--roi") ok = next(a.roi);
+        else if (k == "--roi") { ok = next(tmp); a.rois.push_back(tmp); }
         else if (k == "--save-frame") ok = next(a.save_frame);
         else if (k == "--trace") ok = next(a.trace);
         else if (k == "--at") { ok = next(tmp); a.at = std::atof(tmp.c_str()); }
@@ -110,46 +113,58 @@ bool is_image_file(const std::string& path) {
            ext == ".tif" || ext == ".tiff";
 }
 
-// Warns when a frame differs in size from the one the roi was drawn on.
-// A crop or another resolution puts the rectangle over the wrong spot.
+// Warns when a frame differs in size from the one the squares were drawn on.
+// A crop or another resolution puts them over the wrong spots.
 bool frame_matches(const cv::Mat& frame, const Config& cfg) {
     if (cfg.frame_size.empty() || frame.size() == cfg.frame_size) return true;
     std::fprintf(stderr,
-                 "WARNING: this frame is %dx%d, but the rectangle was drawn on a %dx%d frame.\n"
-                 "         The rectangle is over the wrong spot. Use a full, uncropped frame\n"
+                 "WARNING: this frame is %dx%d, but the squares were drawn on a %dx%d frame.\n"
+                 "         The squares are over the wrong spots. Use a full, uncropped frame\n"
                  "         from the same stream, or recalibrate.\n",
                  frame.cols, frame.rows, cfg.frame_size.width, cfg.frame_size.height);
     return false;
 }
 
-// Draws the roi and the reading on a copy of the frame.
-cv::Mat annotate(const cv::Mat& frame, const cv::Rect& roi, double fraction, VeilState state,
-                 const char* label = nullptr) {
+cv::Scalar state_color(VeilState s) {
+    if (s == VeilState::Open) return cv::Scalar(0, 255, 0);
+    if (s == VeilState::Closed) return cv::Scalar(0, 0, 255);
+    return cv::Scalar(0, 255, 255);
+}
+
+// A state holds over time. A verdict is one look, so Unknown reads as NEITHER.
+const char* verdict_name(VeilState v) { return v == VeilState::Unknown ? "NEITHER" : to_string(v); }
+
+void draw_text(cv::Mat& view, const std::string& text, cv::Point at, double scale, cv::Scalar color) {
+    cv::putText(view, text, at, cv::FONT_HERSHEY_SIMPLEX, scale, cv::Scalar(0, 0, 0), 4);
+    cv::putText(view, text, at, cv::FONT_HERSHEY_SIMPLEX, scale, color, 2);
+}
+
+// Draws each square in the color of its vote, and the result in the corner.
+// With paint, every pixel counted as red turns bright green.
+cv::Mat annotate(const cv::Mat& frame, const Config& cfg, const Reading& r, VeilState state,
+                 const char* label, bool paint) {
     cv::Mat view = frame.clone();
-    cv::Scalar color = state == VeilState::Open     ? cv::Scalar(0, 255, 0)
-                       : state == VeilState::Closed ? cv::Scalar(0, 0, 255)
-                                                    : cv::Scalar(0, 255, 255);
-    cv::rectangle(view, roi, color, 2);
-    std::string text = "red " + fmt(fraction, "%.2f") + "  " + (label ? label : to_string(state));
-    cv::Point at(roi.x, std::max(20, roi.y - 8));
-    cv::putText(view, text, at, cv::FONT_HERSHEY_SIMPLEX, 0.7, cv::Scalar(0, 0, 0), 4);
-    cv::putText(view, text, at, cv::FONT_HERSHEY_SIMPLEX, 0.7, color, 2);
+    for (size_t i = 0; i < cfg.squares.size(); ++i) {
+        const cv::Rect& sq = cfg.squares[i];
+        if (paint) {
+            cv::Mat mask;
+            crimson_fraction(frame, sq, cfg.color, &mask);
+            view(sq).setTo(cv::Scalar(0, 255, 0), mask);
+        }
+        cv::Scalar color = state_color(square_vote(r.shares[i], cfg.detect));
+        cv::rectangle(view, sq, color, 2);
+        draw_text(view, std::to_string(i + 1) + ": " + fmt(r.shares[i], "%.2f"),
+                  cv::Point(sq.x, std::max(14, sq.y - 6)), 0.5, color);
+    }
+    std::string text = std::string(label) + "  closed " + std::to_string(r.closed) + " open " +
+                       std::to_string(r.open) + " of " + std::to_string(cfg.squares.size());
+    draw_text(view, text, cv::Point(10, view.rows - 12), 0.7, state_color(state));
     return view;
 }
 
-// Like annotate, but paints every pixel counted as red bright green.
-// Shows at a glance what the colors catch and what they miss.
-bool save_counted(const std::string& path, const cv::Mat& frame, const Config& cfg) {
-    cv::Mat mask;
-    double f = crimson_fraction(frame, cfg.roi, cfg.color, &mask);
-    if (f < 0) return false;
-    cv::Mat view = frame.clone();
-    view(cfg.roi).setTo(cv::Scalar(0, 255, 0), mask);
-    VeilState s = f >= cfg.detect.closed_threshold ? VeilState::Closed
-                  : f <= cfg.detect.open_threshold ? VeilState::Open
-                                                   : VeilState::Unknown;
-    view = annotate(view, cfg.roi, f, s, s == VeilState::Unknown ? "NEITHER" : nullptr);
-    if (!cv::imwrite(path, view)) return false;
+// Saves the frame painted, to show what the colors catch and what they miss.
+bool save_counted(const std::string& path, const cv::Mat& frame, const Config& cfg, const Reading& r) {
+    if (!cv::imwrite(path, annotate(frame, cfg, r, r.verdict, verdict_name(r.verdict), true))) return false;
     std::printf("saved %s (green = counted as red)\n", path.c_str());
     return true;
 }
@@ -174,40 +189,46 @@ bool grab_one_frame(const Args& a, const std::string& source, cv::Mat& frame) {
     return false;
 }
 
-// Says in plain words what one red share means under the config.
-void print_verdict(double f, const DetectConfig& d) {
-    std::printf("red share: %.3f  (%.0f%% of the rectangle counts as red)\n", f, f * 100);
-    if (f >= d.closed_threshold) {
-        std::printf("verdict:   CLOSED. At or above closed_threshold (%.2f).\n", d.closed_threshold);
-    } else if (f <= d.open_threshold) {
-        std::printf("verdict:   OPEN. At or below open_threshold (%.2f).\n", d.open_threshold);
-    } else {
-        std::printf("verdict:   NEITHER. Between open_threshold (%.2f) and closed_threshold (%.2f).\n"
-                    "           If the veil is closed in this frame, it would never register\n"
-                    "           as closed, so nothing would fire. Move the rectangle onto plain\n"
-                    "           red, away from embroidery and lettering, or adjust the colors.\n",
-                    d.open_threshold, d.closed_threshold);
-    }
+// Says in plain words how each square votes, and who wins.
+void print_verdict(const Reading& r, const Config& cfg) {
+    const DetectConfig& d = cfg.detect;
+    const int n = static_cast<int>(cfg.squares.size());
+    std::puts("square   red share   votes");
+    for (int i = 0; i < n; ++i)
+        std::printf("  %2d       %.3f     %s\n", i + 1, r.shares[i],
+                    verdict_name(square_vote(r.shares[i], d)));
+    std::printf("A square votes CLOSED at %.2f or more, OPEN at %.2f or less.\n\n", d.closed_threshold,
+                d.open_threshold);
+    std::printf("votes:    %d closed (needs %d), %d open (needs %d), of %d\n", r.closed, d.closed_votes,
+                r.open, d.open_votes, n);
+    std::printf("verdict:  %s\n", verdict_name(r.verdict));
+    if (r.verdict == VeilState::Unknown)
+        std::puts("          Not enough votes either way. The last known state would stand.\n"
+                  "          Fine if someone is blocking the veil. If the veil is in plain view,\n"
+                  "          move the squares that vote wrong, or adjust the colors.");
 }
 
-// Prints the colors in the roi next to the config's limits, to guide tuning.
-void print_color_stats(const cv::Mat& frame, const cv::Rect& roi, const ColorConfig& c) {
-    cv::Mat hsv;
-    cv::cvtColor(frame(roi), hsv, cv::COLOR_BGR2HSV);
+// Prints the colors in the squares next to the config's limits, to guide tuning.
+void print_color_stats(const cv::Mat& frame, const Config& cfg) {
+    const ColorConfig& c = cfg.color;
     int hist[180] = {};
     double sat_sum = 0, val_sum = 0;
     int n = 0;
-    for (int y = 0; y < hsv.rows; ++y) {
-        for (int x = 0; x < hsv.cols; ++x) {
-            cv::Vec3b p = hsv.at<cv::Vec3b>(y, x);
-            if (p[1] < 50 || p[2] < 15) continue;  // skip grey and black
-            ++hist[p[0]];
-            sat_sum += p[1];
-            val_sum += p[2];
-            ++n;
+    for (const cv::Rect& sq : cfg.squares) {
+        cv::Mat hsv;
+        cv::cvtColor(frame(sq), hsv, cv::COLOR_BGR2HSV);
+        for (int y = 0; y < hsv.rows; ++y) {
+            for (int x = 0; x < hsv.cols; ++x) {
+                cv::Vec3b p = hsv.at<cv::Vec3b>(y, x);
+                if (p[1] < 50 || p[2] < 15) continue;  // skip grey and black
+                ++hist[p[0]];
+                sat_sum += p[1];
+                val_sum += p[2];
+                ++n;
+            }
         }
     }
-    std::puts("\ncolors in the rectangle (grey and black left out):");
+    std::puts("\ncolors in the squares (grey and black left out):");
     if (n == 0) {
         std::puts("  almost no color at all");
         return;
@@ -223,6 +244,25 @@ void print_color_stats(const cv::Mat& frame, const cv::Rect& roi, const ColorCon
     std::puts("  These are averages over every colored pixel, gold included.");
 }
 
+// Lets the user drag squares one at a time. Those already picked stay in view.
+std::vector<cv::Rect> pick_squares(const cv::Mat& frame) {
+    const char* title = "veilwatch: drag a square, ENTER adds it, ENTER alone finishes";
+    std::puts("Drag a square on plain veil and press ENTER to add it. Repeat, spread out.\n"
+              "Press ENTER without dragging to finish.");
+    std::vector<cv::Rect> squares;
+    cv::Mat view = frame.clone();
+    for (;;) {
+        cv::Rect r = cv::selectROI(title, view, false, false);
+        if (r.area() == 0) break;
+        squares.push_back(r);
+        cv::rectangle(view, r, cv::Scalar(0, 255, 255), 2);
+        draw_text(view, std::to_string(squares.size()), cv::Point(r.x + 4, r.y + 18), 0.5,
+                  cv::Scalar(0, 255, 255));
+    }
+    cv::destroyAllWindows();
+    return squares;
+}
+
 int cmd_calibrate(const Args& a, Config& cfg) {
     std::string source = a.source.empty() ? cfg.source : a.source;
     cv::Mat frame;
@@ -233,39 +273,52 @@ int cmd_calibrate(const Args& a, Config& cfg) {
     std::printf("frame size: %dx%d\n", frame.cols, frame.rows);
 
     // Headless: save the raw frame, so coordinates can be read in an image editor.
-    if (!a.save_frame.empty() && a.roi.empty()) {
+    if (!a.save_frame.empty() && a.rois.empty()) {
         if (!cv::imwrite(a.save_frame, frame)) return 1;
-        std::printf("saved %s. Read the veil's x,y,w,h from it and pass --roi.\n", a.save_frame.c_str());
+        std::printf("saved %s. Read x,y,w,h for each square from it and pass --roi.\n", a.save_frame.c_str());
         return 0;
     }
 
-    cv::Rect roi;
-    if (!a.roi.empty()) {
-        if (!parse_roi(a.roi, roi)) {
-            std::fprintf(stderr, "bad --roi, expected X,Y,W,H\n");
-            return 1;
-        }
+    std::vector<cv::Rect> squares;
+    if (a.rois.empty()) {
+        squares = pick_squares(frame);
     } else {
-        roi = cv::selectROI("veilwatch: drag over the veil, then ENTER", frame, true, false);
-        cv::destroyAllWindows();
+        for (const std::string& text : a.rois) {
+            cv::Rect r;
+            if (!parse_roi(text, r)) {
+                std::fprintf(stderr, "bad --roi %s, expected X,Y,W,H\n", text.c_str());
+                return 1;
+            }
+            squares.push_back(r);
+        }
     }
-    if (roi.area() == 0 || (roi & cv::Rect(0, 0, frame.cols, frame.rows)) != roi) {
-        std::fprintf(stderr, "no valid rectangle chosen\n");
+    if (squares.empty()) {
+        std::fprintf(stderr, "no squares chosen\n");
         return 1;
     }
+    const cv::Rect whole(0, 0, frame.cols, frame.rows);
+    for (const cv::Rect& r : squares) {
+        if (r.width <= 0 || r.height <= 0 || (r & whole) != r) {
+            std::fprintf(stderr, "square %d,%d,%d,%d does not fit the frame\n", r.x, r.y, r.width, r.height);
+            return 1;
+        }
+    }
 
+    // Check the votes first. A bad count must not cost the old squares.
+    cfg.squares = squares;
     std::string err;
-    if (!save_roi(a.config, roi, frame.size(), err)) {
+    if (!resolve_votes(cfg, err) || !save_squares(a.config, squares, frame.size(), err)) {
         std::fprintf(stderr, "%s\n", err.c_str());
         return 1;
     }
-    cfg.roi = roi;
-    std::printf("roi = %d, %d, %d, %d  (saved to %s)\n\n", roi.x, roi.y, roi.width, roi.height,
-                a.config.c_str());
+    std::printf("saved %d square%s to %s\n\n", static_cast<int>(squares.size()),
+                squares.size() == 1 ? "" : "s", a.config.c_str());
 
-    print_verdict(crimson_fraction(frame, roi, cfg.color), cfg.detect);
-    print_color_stats(frame, roi, cfg.color);
-    if (!a.save_frame.empty()) save_counted(a.save_frame, frame, cfg);
+    Reading r;
+    if (!read_veil(frame, cfg, r)) return 1;
+    print_verdict(r, cfg);
+    print_color_stats(frame, cfg);
+    if (!a.save_frame.empty()) save_counted(a.save_frame, frame, cfg, r);
 
     std::printf("\nThis frame should be CLOSED. Next, test an open frame:\n"
                 "  veilwatch check -c %s OPEN_IMAGE_OR_VIDEO\n", a.config.c_str());
@@ -279,7 +332,7 @@ int check_video(const Args& a, const Config& cfg, FrameSource& src) {
     VeilTracker tracker(cfg.detect);
     cv::Mat frame;
     double t = 0, frame_t = 0, lo = 1, hi = 0;
-    int samples = 0, between = 0, fires = 0;
+    int samples = 0, neither = 0, fires = 0;
     bool ever_closed = false, size_checked = false;
 
     std::printf("scanning %s at %g samples per second...\n\n", a.input.c_str(), cfg.sample_fps);
@@ -289,18 +342,18 @@ int check_video(const Args& a, const Config& cfg, FrameSource& src) {
             frame_matches(frame, cfg);
             size_checked = true;
         }
-        double f = crimson_fraction(frame, cfg.roi, cfg.color);
-        if (f < 0) {
-            std::fprintf(stderr, "rectangle is outside the %dx%d frame. Recalibrate.\n", frame.cols,
+        Reading r;
+        if (!read_veil(frame, cfg, r)) {
+            std::fprintf(stderr, "a square is outside the %dx%d frame. Recalibrate.\n", frame.cols,
                          frame.rows);
             return 1;
         }
         ++samples;
-        lo = std::min(lo, f);
-        hi = std::max(hi, f);
-        if (f > cfg.detect.open_threshold && f < cfg.detect.closed_threshold) ++between;
+        lo = std::min(lo, r.average);
+        hi = std::max(hi, r.average);
+        if (r.verdict == VeilState::Unknown) ++neither;
 
-        if (!tracker.update(frame_t, f)) continue;
+        if (!tracker.update(frame_t, r.verdict)) continue;
         std::string note;
         bool save_now = false;
         if (tracker.state() == VeilState::Closed) ever_closed = true;
@@ -315,18 +368,17 @@ int check_video(const Args& a, const Config& cfg, FrameSource& src) {
         } else if (tracker.state() == VeilState::Open) {
             note = "  (never seen closed first, ignored)";
         }
-        std::printf("  %s  %-6s  red %.3f%s\n", clock_time(frame_t).c_str(), to_string(tracker.state()),
-                    f, note.c_str());
-        if (save_now) save_counted(a.save_frame, frame, cfg);
+        std::printf("  %s  %-6s  votes: %d closed, %d open%s\n", clock_time(frame_t).c_str(),
+                    to_string(tracker.state()), r.closed, r.open, note.c_str());
+        if (save_now) save_counted(a.save_frame, frame, cfg, r);
     }
 
     if (samples == 0) {
         std::fprintf(stderr, "no frames read\n");
         return 1;
     }
-    std::printf("\n%d samples. red share ranged %.3f to %.3f.\n", samples, lo, hi);
-    std::printf("%.0f%% of samples were NEITHER (between %.2f and %.2f).\n", 100.0 * between / samples,
-                cfg.detect.open_threshold, cfg.detect.closed_threshold);
+    std::printf("\n%d samples. Average red share ranged %.3f to %.3f.\n", samples, lo, hi);
+    std::printf("%.0f%% of samples were NEITHER (too few votes either way).\n", 100.0 * neither / samples);
     if (!ever_closed)
         std::puts("The veil never registered as CLOSED, so nothing would fire. "
                   "Check a closed frame with --at.");
@@ -341,8 +393,9 @@ int cmd_check(const Args& a, Config& cfg) {
         std::fprintf(stderr, "check needs an image or video file\n");
         return 2;
     }
-    if (cfg.roi.area() == 0) {
-        std::fprintf(stderr, "no roi set. Run calibrate first.\n");
+    std::string err;
+    if (!resolve_votes(cfg, err)) {
+        std::fprintf(stderr, "%s\n", err.c_str());
         return 1;
     }
 
@@ -369,17 +422,17 @@ int cmd_check(const Args& a, Config& cfg) {
     }
 
     std::printf("frame size: %dx%d\n", frame.cols, frame.rows);
-    std::printf("roi = %d, %d, %d, %d\n\n", cfg.roi.x, cfg.roi.y, cfg.roi.width, cfg.roi.height);
     frame_matches(frame, cfg);
-    double f = crimson_fraction(frame, cfg.roi, cfg.color);
-    if (f < 0) {
-        std::fprintf(stderr, "the rectangle does not fit this frame. Use a full frame from the "
+    std::puts("");
+    Reading r;
+    if (!read_veil(frame, cfg, r)) {
+        std::fprintf(stderr, "the squares do not fit this frame. Use a full frame from the "
                              "same stream, not a crop.\n");
         return 1;
     }
-    print_verdict(f, cfg.detect);
-    print_color_stats(frame, cfg.roi, cfg.color);
-    if (!a.save_frame.empty()) save_counted(a.save_frame, frame, cfg);
+    print_verdict(r, cfg);
+    print_color_stats(frame, cfg);
+    if (!a.save_frame.empty()) save_counted(a.save_frame, frame, cfg, r);
     return 0;
 }
 
@@ -389,8 +442,9 @@ int cmd_run(const Args& a, Config& cfg) {
         std::fprintf(stderr, "no source set\n");
         return 1;
     }
-    if (cfg.roi.area() == 0) {
-        std::fprintf(stderr, "no roi set. Run calibrate first.\n");
+    std::string err;
+    if (!resolve_votes(cfg, err)) {
+        std::fprintf(stderr, "%s\n", err.c_str());
         return 1;
     }
 
@@ -406,40 +460,48 @@ int cmd_run(const Args& a, Config& cfg) {
     std::ofstream trace;
     if (!a.trace.empty()) {
         trace.open(a.trace, std::ios::trunc);
-        trace << "wall_time,t_sec,red_share,state\n";
+        trace << "wall_time,t_sec,red_share,state,closed_votes,open_votes";
+        for (size_t i = 1; i <= cfg.squares.size(); ++i) trace << ",square_" << i;
+        trace << "\n";
     }
 
     log_line("watching " + cfg.source + (src.is_file() ? " (file)" : " (live)"));
-    bool roi_warned = false, size_warned = false;
+    bool square_warned = false, size_warned = false;
 
     // One sample: measure, update state, maybe fire.
     auto process = [&](const cv::Mat& frame, double t) {
-        cv::Mat mask;
-        double f = crimson_fraction(frame, cfg.roi, cfg.color, a.preview ? &mask : nullptr);
-        if (f < 0) {
-            if (!roi_warned)
-                log_line("roi is outside the " + std::to_string(frame.cols) + "x" +
+        Reading r;
+        if (!read_veil(frame, cfg, r)) {
+            if (!square_warned)
+                log_line("a square is outside the " + std::to_string(frame.cols) + "x" +
                          std::to_string(frame.rows) + " frame. Recalibrate.");
-            roi_warned = true;
+            square_warned = true;
             return;
         }
-        roi_warned = false;
+        square_warned = false;
         if (!size_warned) {
             frame_matches(frame, cfg);
             size_warned = true;
         }
 
-        bool changed = tracker.update(t, f);
+        bool changed = tracker.update(t, r.verdict);
         std::time_t now = std::time(nullptr);
 
-        if (trace.is_open())
-            trace << local_time_string(now) << "," << fmt(t) << "," << fmt(f) << ","
-                  << to_string(tracker.state()) << "\n";
+        const std::string votes =
+            std::to_string(r.closed) + " closed, " + std::to_string(r.open) + " open";
+
+        if (trace.is_open()) {
+            trace << local_time_string(now) << "," << fmt(t) << "," << fmt(r.average) << ","
+                  << to_string(tracker.state()) << "," << r.closed << "," << r.open;
+            for (double share : r.shares) trace << "," << fmt(share);
+            trace << "\n";
+        }
         if (a.verbose)
-            log_line("t=" + fmt(t, "%.1f") + " red=" + fmt(f) + " " + to_string(tracker.state()));
+            log_line("t=" + fmt(t, "%.1f") + " red=" + fmt(r.average) + " votes: " + votes + "  " +
+                     to_string(tracker.state()));
 
         if (changed) {
-            log_line(std::string("veil ") + to_string(tracker.state()) + " (red share " + fmt(f) +
+            log_line(std::string("veil ") + to_string(tracker.state()) + " (votes: " + votes +
                      ", t=" + fmt(t, "%.1f") + ")");
 
             // Fire only on a seen CLOSED -> OPEN change. Starting up with the
@@ -455,7 +517,8 @@ int cmd_run(const Args& a, Config& cfg) {
                         std::filesystem::create_directories(cfg.snapshot_dir, ec);
                         snap = cfg.snapshot_dir + "/opened-" +
                                local_time_string(now, "%Y%m%d-%H%M%S") + ".jpg";
-                        if (!cv::imwrite(snap, annotate(frame, cfg.roi, f, tracker.state()))) snap.clear();
+                        if (!cv::imwrite(snap, annotate(frame, cfg, r, tracker.state(), "OPEN", false)))
+                            snap.clear();
                     }
                     log_line("TRIGGER: veil opened" + (snap.empty() ? "" : ", snapshot " + snap));
                     if (a.dry_run || cfg.on_open_command.empty()) {
@@ -463,7 +526,7 @@ int cmd_run(const Args& a, Config& cfg) {
                     } else {
                         run_command(cfg.on_open_command, {{"VEILWATCH_EVENT", "opened"},
                                                           {"VEILWATCH_TIME", local_time_string(now)},
-                                                          {"VEILWATCH_RED_SHARE", fmt(f)},
+                                                          {"VEILWATCH_RED_SHARE", fmt(r.average)},
                                                           {"VEILWATCH_SNAPSHOT", snap}});
                     }
                     schedule.mark_fired(now);
@@ -472,8 +535,10 @@ int cmd_run(const Args& a, Config& cfg) {
         }
 
         if (a.preview) {
-            cv::imshow("veilwatch", annotate(frame, cfg.roi, f, tracker.state()));
-            cv::imshow("veilwatch: red mask", mask);
+            cv::imshow("veilwatch",
+                       annotate(frame, cfg, r, tracker.state(), to_string(tracker.state()), false));
+            cv::imshow("veilwatch: counted as red",
+                       annotate(frame, cfg, r, r.verdict, verdict_name(r.verdict), true));
             int key = cv::waitKey(1);
             if (key == 'q' || key == 27) g_stop = 1;
         }
