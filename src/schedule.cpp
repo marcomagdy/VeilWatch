@@ -1,6 +1,8 @@
 #include "schedule.h"
 
-#include <cstdio>
+#include "platform.h"
+
+#include <filesystem>
 #include <fstream>
 
 Schedule::Schedule(const TriggerConfig& cfg, bool ignore_window)
@@ -15,8 +17,7 @@ Schedule::Schedule(const TriggerConfig& cfg, bool ignore_window)
 std::string Schedule::day_key(std::time_t now) const
 {
     std::time_t shifted = now - static_cast<std::time_t>(m_cfg.day_start_min) * 60;
-    std::tm tm { };
-    localtime_r(&shifted, &tm);
+    const std::tm tm = Platform::local_time(shifted);
     char buf[16];
     std::strftime(buf, sizeof buf, "%Y-%m-%d", &tm);
     return buf;
@@ -26,15 +27,13 @@ bool Schedule::should_fire(std::time_t now, std::string& why) const
 {
     if (!m_ignore_window) {
         std::time_t shifted = now - static_cast<std::time_t>(m_cfg.day_start_min) * 60;
-        std::tm day { };
-        localtime_r(&shifted, &day);
+        const std::tm day = Platform::local_time(shifted);
         if (!(m_cfg.days_mask & (1u << day.tm_wday))) {
             why = "not an active day";
             return false;
         }
 
-        std::tm local { };
-        localtime_r(&now, &local);
+        const std::tm local = Platform::local_time(now);
         int m = local.tm_hour * 60 + local.tm_min;
         int from = m_cfg.active_from_min, until = m_cfg.active_until_min;
         // A window like 22:00-02:00 wraps past midnight.
@@ -64,5 +63,7 @@ void Schedule::mark_fired(std::time_t now)
         std::ofstream out(tmp, std::ios::trunc);
         out << m_last_fired_day << "\n";
     }
-    std::rename(tmp.c_str(), m_cfg.state_file.c_str());
+    // Unlike std::rename, this replaces an existing file on every platform.
+    std::error_code ec;
+    std::filesystem::rename(tmp, m_cfg.state_file, ec);
 }

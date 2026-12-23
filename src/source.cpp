@@ -1,6 +1,7 @@
 #include "source.h"
 
 #include "log.h"
+#include "platform.h"
 
 #include <algorithm>
 #include <chrono>
@@ -46,7 +47,7 @@ bool FrameSource::open()
     // RTSP over UDP drops packets on busy networks. TCP is steadier.
     // Users can still override this from the environment.
     if (m_spec.rfind("rtsp://", 0) == 0)
-        setenv("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp", 0);
+        Platform::set_env_default("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp");
 
     // Timeouts keep a dead stream from hanging the reader.
     return m_cap.open(

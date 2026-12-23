@@ -11,6 +11,7 @@
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 
+#include <algorithm>
 #include <cctype>
 #include <chrono>
 #include <csignal>
@@ -582,6 +583,7 @@ int cmd_run(const Args& a, Config& cfg)
 
     VeilTracker tracker(cfg.detect);
     Schedule schedule(cfg.trigger, a.ignore_schedule);
+    CommandRunner runner;
 
     std::ofstream trace;
     if (!a.trace.empty()) {
@@ -655,7 +657,7 @@ int cmd_run(const Args& a, Config& cfg)
                         log_line("no command run" + std::string(a.dry_run ? " (dry run)" : ""));
                     }
                     else {
-                        run_command(
+                        runner.run(
                             cfg.on_open_command,
                             { { "VEILWATCH_EVENT", "opened" },
                               { "VEILWATCH_TIME", local_time_string(now) },
@@ -699,7 +701,7 @@ int cmd_run(const Args& a, Config& cfg)
         while (!g_stop) {
             next += step;
             std::this_thread::sleep_until(next);
-            reap_commands();
+            runner.reap();
 
             if (!src.latest(frame, seq)) {
                 if (src.seconds_since_frame() > 15 && !stale_warned) {
@@ -714,7 +716,7 @@ int cmd_run(const Args& a, Config& cfg)
         }
     }
 
-    reap_commands();
+    runner.reap();
     log_line("stopped");
     return 0;
 }

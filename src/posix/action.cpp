@@ -9,7 +9,13 @@
 
 extern char** environ;
 
-bool run_command(const std::string& cmd, const EnvVars& extra)
+struct CommandRunner::Impl { };
+
+// waitpid finds our children, so there is nothing to keep.
+CommandRunner::CommandRunner() = default;
+CommandRunner::~CommandRunner() = default;
+
+bool CommandRunner::run(const std::string& cmd, const EnvVars& extra)
 {
     // Inherit our environment, then add the extras.
     std::vector<std::string> env_strings;
@@ -36,7 +42,7 @@ bool run_command(const std::string& cmd, const EnvVars& extra)
     return true;
 }
 
-void reap_commands()
+void CommandRunner::reap()
 {
     int status = 0;
     pid_t pid;

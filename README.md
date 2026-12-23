@@ -36,6 +36,20 @@ cmake --workflow debug
 
 The binary is `build/debug/veilwatch`.
 
+### Windows
+
+Needs Visual Studio 2022 with the C++ workload, and OpenCV 4 or later. Point
+`OpenCV_DIR` at the folder that holds `OpenCVConfig.cmake`, then build. In PowerShell:
+
+```powershell
+$env:OpenCV_DIR = "C:\opencv\build"
+cmake --workflow release
+```
+
+The binary is `build\release\veilwatch.exe`. Add the folder with the OpenCV DLLs to
+`PATH` before running it. The debug preset has AddressSanitizer only, since MSVC has no
+UndefinedBehaviorSanitizer.
+
 ## Set up
 
 1. Copy `config/veilwatch.conf` and set `source` to your camera or OBS output.
@@ -183,7 +197,8 @@ If a live stream drops, veilwatch reconnects on its own with a growing backoff (
 
 ## The action
 
-`on_open_command` runs through `/bin/sh` in the background. These variables are set for it:
+`on_open_command` runs in the background through `/bin/sh`, or `cmd.exe` on Windows. These
+variables are set for it (write `$NAME` in `sh`, `%NAME%` in `cmd.exe`):
 
 | Variable | Value |
 | --- | --- |
@@ -209,9 +224,8 @@ To fire again on the same day (after a test, for example), delete the state file
 - A person who covers nearly every square still looks like an opening. If squares cannot
   be placed to avoid that, see the [plan for a small model](docs/model-plan.md).
 - The camera must not move. If it pans, zooms or switches angle, recalibrate.
-- POSIX only for now (Linux, macOS). Porting to Windows means replacing `posix_spawn`
-  and `localtime_r` in `action.cpp`, `schedule.cpp` and `log.h`.
-- Built with `-fno-exceptions -fno-rtti`. OpenCV can still throw from inside itself on
+- Built with exceptions and RTTI off. OpenCV can still throw from inside itself on
   misuse. The code checks its inputs before every OpenCV call that could throw. If OpenCV
-  throws anyway, the program stops, so run it under a supervisor (systemd or launchd)
+  throws anyway, the program stops, so run it under a supervisor (systemd, launchd or a
+  Windows service wrapper)
   that restarts it.
