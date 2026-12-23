@@ -10,7 +10,7 @@ someone walking past does not count as an opening.
 
 ## Build
 
-Needs CMake 3.16+, a C++17 compiler and OpenCV 4.
+Needs CMake 3.25+ for the presets (3.16+ without them), a C++17 compiler and OpenCV 4.
 
 ```bash
 # Debian / Ubuntu
@@ -23,11 +23,18 @@ brew install cmake opencv
 ```
 
 ```bash
-cmake -S . -B build
-cmake --build build -j
+cmake --workflow release
 ```
 
-The binary is `build/veilwatch`.
+The binary is `build/release/veilwatch`.
+
+For a debug build with AddressSanitizer and UndefinedBehaviorSanitizer:
+
+```bash
+cmake --workflow debug
+```
+
+The binary is `build/debug/veilwatch`.
 
 ## Set up
 
@@ -35,7 +42,7 @@ The binary is `build/veilwatch`.
 2. Pick the squares while the veil is **closed** and nobody is in front of it:
 
    ```bash
-   build/veilwatch calibrate -c veilwatch.conf
+   build/release/veilwatch calibrate -c veilwatch.conf
    ```
 
    Drag a square and press ENTER to add it. Repeat, then press ENTER without dragging to
@@ -46,11 +53,11 @@ The binary is `build/veilwatch`.
    then pass `--roi` once per square:
 
    ```bash
-   build/veilwatch calibrate -c veilwatch.conf --save-frame frame.jpg
+   build/release/veilwatch calibrate -c veilwatch.conf --save-frame frame.jpg
    ```
 
    ```bash
-   build/veilwatch calibrate -c veilwatch.conf --roi 830,210,60,90 --roi 830,400,60,90 --roi 1010,210,60,90
+   build/release/veilwatch calibrate -c veilwatch.conf --roi 830,210,60,90 --roi 830,400,60,90 --roi 1010,210,60,90
    ```
 
    To work from a screenshot instead of the stream, add `--image screenshot.png`.
@@ -58,13 +65,13 @@ The binary is `build/veilwatch`.
 3. Check that the closed and open states are far apart:
 
    ```bash
-   build/veilwatch check -c veilwatch.conf open.png
+   build/release/veilwatch check -c veilwatch.conf open.png
    ```
 
    See [Check](#check). Then watch with a preview to confirm:
 
    ```bash
-   build/veilwatch run -c veilwatch.conf --preview --verbose --dry-run
+   build/release/veilwatch run -c veilwatch.conf --preview --verbose --dry-run
    ```
 
 ## Placing the squares
@@ -118,7 +125,7 @@ size, and `check` and `run` warn when a frame differs.
 ## Run
 
 ```bash
-build/veilwatch run -c veilwatch.conf
+build/release/veilwatch run -c veilwatch.conf
 ```
 
 It fires only on a CLOSED to OPEN change it saw itself. If it starts while the veil is
@@ -140,7 +147,7 @@ Options for `run`:
 Record a service and run it through with a trace:
 
 ```bash
-build/veilwatch run -c veilwatch.conf --source service.mp4 --ignore-schedule --dry-run --trace t.csv
+build/release/veilwatch run -c veilwatch.conf --source service.mp4 --ignore-schedule --dry-run --trace t.csv
 ```
 
 A file is read as fast as the machine allows, so a full service takes about a minute.
@@ -167,7 +174,7 @@ each square, so a bad one stands out.
   [yt-dlp](https://github.com/yt-dlp/yt-dlp), then pass it in:
 
   ```bash
-  build/veilwatch run -c veilwatch.conf --source "$(yt-dlp -g -f 'best[height<=720]' URL)" --dry-run --preview
+  build/release/veilwatch run -c veilwatch.conf --source "$(yt-dlp -g -f 'best[height<=720]' URL)" --dry-run --preview
   ```
 
   A public stream runs 10 to 30 seconds behind real time. Use the local feed in production.
