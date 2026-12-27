@@ -26,11 +26,25 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release"
       }
+    },
+    {
+      "name": "windows-static",
+      "displayName": "Windows release, one self-contained exe",
+      "inherits": "release",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+      "cacheVariables": {
+        "VCPKG_TARGET_TRIPLET": "x64-windows-static-release",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded"
+      }
     }
   ],
   "buildPresets": [
     { "name": "debug", "configurePreset": "debug", "configuration": "Debug", "jobs": 8 },
-    { "name": "release", "configurePreset": "release", "configuration": "Release", "jobs": 8 }
+    { "name": "release", "configurePreset": "release", "configuration": "Release", "jobs": 8 },
+    { "name": "windows-static", "configurePreset": "windows-static", "configuration": "Release", "jobs": 8 }
   ],
   "workflowPresets": [
     {
@@ -45,6 +59,13 @@
       "steps": [
         { "type": "configure", "name": "release" },
         { "type": "build", "name": "release" }
+      ]
+    },
+    {
+      "name": "windows-static",
+      "steps": [
+        { "type": "configure", "name": "windows-static" },
+        { "type": "build", "name": "windows-static" }
       ]
     }
   ]

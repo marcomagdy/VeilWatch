@@ -50,6 +50,18 @@ The binary is `build\release\veilwatch.exe`. Add the folder with the OpenCV DLLs
 `PATH` before running it. The debug preset has AddressSanitizer only, since MSVC has no
 UndefinedBehaviorSanitizer.
 
+For a single `veilwatch.exe` with OpenCV, FFmpeg and the C++ runtime inside, clone
+[vcpkg](https://github.com/microsoft/vcpkg), run its `bootstrap-vcpkg.bat` and point
+`VCPKG_ROOT` at it. The first build compiles OpenCV and FFmpeg, so it is slow:
+
+```powershell
+$env:VCPKG_ROOT = "C:\src\vcpkg"
+cmake --workflow windows-static
+```
+
+The binary is `build\windows-static\veilwatch.exe`. The Windows workflow on GitHub Actions
+builds and tests the same thing. Download it from the run's artifacts.
+
 ## Set up
 
 1. Copy `config/veilwatch.conf` and set `source` to your camera or OBS output.

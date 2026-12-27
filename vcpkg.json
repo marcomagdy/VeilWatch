@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "veilwatch",
+  "builtin-baseline": "42b4d1e6837c17c1208345c539dc3589fa184084",
+  "dependencies": [
+    {
+      "name": "opencv4",
+      "default-features": false,
+      "features": ["dshow", "ffmpeg", "fs", "highgui", "intrinsics", "jpeg", "png", "thread", "tiff", "webp", "win32ui"]
+    },
+    {
+      "name": "ffmpeg",
+      "default-features": false,
+      "features": ["avcodec", "avformat", "network", "srt", "swresample", "swscale"]
+    }
+  ]
+}

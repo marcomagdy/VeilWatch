@@ -1,0 +1,70 @@
+name: Windows
+
+on:
+  push:
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}\vcpkg-cache,readwrite
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up vcpkg at the version in vcpkg.json
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $commit = (Get-Content vcpkg.json | ConvertFrom-Json).'builtin-baseline'
+          $root = "$env:RUNNER_TEMP\vcpkg"
+          git init -q $root
+          git -C $root fetch -q --depth 1 https://github.com/microsoft/vcpkg $commit
+          git -C $root checkout -q FETCH_HEAD
+          & "$root\bootstrap-vcpkg.bat" -disableMetrics
+          "VCPKG_ROOT=$root" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force vcpkg-cache | Out-Null
+
+      - name: Restore built dependencies
+        uses: actions/cache/restore@v6
+        with:
+          path: vcpkg-cache
+          key: vcpkg-windows-${{ hashFiles('vcpkg.json') }}-
+          restore-keys: vcpkg-windows-
+
+      - name: Build
+        run: cmake --workflow windows-static
+
+      # Also after a failure, so the next run does not start over.
+      - name: Save built dependencies
+        if: always() && hashFiles('vcpkg-cache/**/*.zip') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: vcpkg-cache
+          key: vcpkg-windows-${{ hashFiles('vcpkg.json') }}-${{ hashFiles('vcpkg-cache/**/*.zip') }}
+
+      - name: Smoke test
+        run: ./tests/smoke.ps1 build/windows-static/veilwatch.exe
+
+      - name: Upload veilwatch.exe
+        uses: actions/upload-artifact@v7
+        with:
+          name: veilwatch-windows-x64
+          path: |
+            build/windows-static/veilwatch.exe
+          if-no-files-found: error
+
+      - name: Upload dependency build logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vcpkg-logs
+          path: ${{ runner.temp }}/vcpkg/buildtrees/*/*.log
+          if-no-files-found: ignore
