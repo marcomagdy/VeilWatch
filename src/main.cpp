@@ -622,8 +622,18 @@ int cmd_run(const Args& a, Config& cfg)
     bool square_warned = false, size_warned = false, first_preview = true;
 
     // Keeps the windows alive for a while and watches for the quit keys.
+    // Windows and macOS hold us here while the user drags or resizes a window.
+    // That time is a pause. It must not count toward a hold.
+    using clock = std::chrono::steady_clock;
+    clock::duration paused { };
     auto poll_keys = [&](int ms) {
+        const auto before = clock::now();
         int key = cv::waitKey(ms);
+        const auto held = clock::now() - before;
+        if (held > std::chrono::milliseconds(ms + 200)) {
+            paused += held;
+            log_line("window moved or resized, paused " + fmt(std::chrono::duration<double>(held).count()) + " s");
+        }
         if (key == 'q' || key == 27)
             g_stop = 1;
     };
@@ -728,7 +738,6 @@ int cmd_run(const Args& a, Config& cfg)
         log_line("end of file");
     }
     else {
-        using clock = std::chrono::steady_clock;
         const auto start = clock::now();
         const auto step = std::chrono::duration_cast<clock::duration>(std::chrono::duration<double>(period));
         auto next = start;
@@ -737,13 +746,14 @@ int cmd_run(const Args& a, Config& cfg)
 
         while (!g_stop) {
             next += step;
+            const auto due = [&] { return next + paused; };
             // Between samples the windows still need care, or they will not drag or resize.
-            while (a.preview && !first_preview && !g_stop && clock::now() < next) {
+            while (a.preview && !first_preview && !g_stop && clock::now() < due()) {
                 poll_keys(10);
             }
             if (g_stop)
                 break;
-            std::this_thread::sleep_until(next);
+            std::this_thread::sleep_until(due());
             runner.reap();
 
             if (!src.latest(frame, seq)) {
@@ -754,7 +764,7 @@ int cmd_run(const Args& a, Config& cfg)
                 continue;
             }
             stale_warned = false;
-            double t = std::chrono::duration<double>(clock::now() - start).count();
+            double t = std::chrono::duration<double>(clock::now() - start - paused).count();
             process(frame, t);
         }
     }
