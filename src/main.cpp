@@ -185,21 +185,24 @@ std::string vote_text(const Reading& r)
            " abstained";
 }
 
-void draw_text(cv::Mat& view, const std::string& text, cv::Point at, double scale, cv::Scalar color)
+void draw_text(cv::Mat& view, const std::string& text, cv::Point at, double scale, cv::Scalar color, double zoom = 1)
 {
-    cv::putText(view, text, at, cv::FONT_HERSHEY_SIMPLEX, scale, cv::Scalar(0, 0, 0), 4);
-    cv::putText(view, text, at, cv::FONT_HERSHEY_SIMPLEX, scale, color, 2);
+    scale *= zoom;
+    cv::putText(view, text, at, cv::FONT_HERSHEY_SIMPLEX, scale, cv::Scalar(0, 0, 0), cvRound(4 * zoom));
+    cv::putText(view, text, at, cv::FONT_HERSHEY_SIMPLEX, scale, color, cvRound(2 * zoom));
 }
 
 // Draws each square in the color of its vote, and the result in the corner.
 // With paint, every pixel counted as red turns bright green.
+// Zoom enlarges the text and lines, so they survive a shrunken window.
 cv::Mat annotate(
     const cv::Mat& frame,
     const Config& cfg,
     const Reading& r,
     VeilState state,
     const char* label,
-    bool paint)
+    bool paint,
+    double zoom = 1)
 {
     cv::Mat view = frame.clone();
     for (size_t i = 0; i < cfg.squares.size(); ++i) {
@@ -210,18 +213,39 @@ cv::Mat annotate(
             view(sq).setTo(cv::Scalar(0, 255, 0), mask);
         }
         cv::Scalar color = state_color(square_vote(r.shares[i], cfg.detect));
-        cv::rectangle(view, sq, color, 2);
+        cv::rectangle(view, sq, color, cvRound(2 * zoom));
         draw_text(
             view,
             std::to_string(i + 1) + ": " + fmt(r.shares[i], "%.2f"),
-            cv::Point(sq.x, std::max(14, sq.y - 6)),
+            cv::Point(sq.x, cvRound(std::max(14 * zoom, sq.y - 6 * zoom))),
             0.5,
-            color);
+            color,
+            zoom);
     }
     std::string text = std::string(label) + "  closed " + std::to_string(r.closed) + " open " + std::to_string(r.open) +
                        " of " + std::to_string(cfg.squares.size());
-    draw_text(view, text, cv::Point(10, view.rows - 12), 0.7, state_color(state));
+    const cv::Point corner(cvRound(10 * zoom), view.rows - cvRound(12 * zoom));
+    draw_text(view, text, corner, 0.7, state_color(state), zoom);
     return view;
+}
+
+// How far a preview shrinks to open at 960x540 or less. That fits most screens, footer and all.
+double preview_scale(const cv::Mat& frame)
+{
+    return std::min({ 1.0, 960.0 / frame.cols, 540.0 / frame.rows });
+}
+
+// Shows a preview in a window the user can resize.
+void show_preview(const char* title, const cv::Mat& view, bool first)
+{
+    // A closed window comes back. Name it each time, or it comes back at a fixed size.
+    cv::namedWindow(title, cv::WINDOW_NORMAL);
+    cv::imshow(title, view);
+    if (!first)
+        return;
+    // Size it after the image. macOS fits the window to its first image.
+    const double scale = preview_scale(view);
+    cv::resizeWindow(title, cvRound(view.cols * scale), cvRound(view.rows * scale));
 }
 
 // Saves the frame painted, to show what the colors catch and what they miss.
@@ -595,7 +619,14 @@ int cmd_run(const Args& a, Config& cfg)
     }
 
     log_line("watching " + cfg.source + (src.is_file() ? " (file)" : " (live)"));
-    bool square_warned = false, size_warned = false;
+    bool square_warned = false, size_warned = false, first_preview = true;
+
+    // Keeps the windows alive for a while and watches for the quit keys.
+    auto poll_keys = [&](int ms) {
+        int key = cv::waitKey(ms);
+        if (key == 'q' || key == 27)
+            g_stop = 1;
+    };
 
     // One sample: measure, update state, maybe fire.
     auto process = [&](const cv::Mat& frame, double t) {
@@ -670,11 +701,17 @@ int cmd_run(const Args& a, Config& cfg)
         }
 
         if (a.preview) {
-            cv::imshow("veilwatch", annotate(frame, cfg, r, tracker.state(), to_string(tracker.state()), false));
-            cv::imshow("veilwatch: counted as red", annotate(frame, cfg, r, r.verdict, verdict_name(r.verdict), true));
-            int key = cv::waitKey(1);
-            if (key == 'q' || key == 27)
-                g_stop = 1;
+            const double zoom = 1 / preview_scale(frame);
+            show_preview(
+                "veilwatch",
+                annotate(frame, cfg, r, tracker.state(), to_string(tracker.state()), false, zoom),
+                first_preview);
+            show_preview(
+                "veilwatch: counted as red",
+                annotate(frame, cfg, r, r.verdict, verdict_name(r.verdict), true, zoom),
+                first_preview);
+            first_preview = false;
+            poll_keys(1);
         }
     };
 
@@ -700,6 +737,12 @@ int cmd_run(const Args& a, Config& cfg)
 
         while (!g_stop) {
             next += step;
+            // Between samples the windows still need care, or they will not drag or resize.
+            while (a.preview && !first_preview && !g_stop && clock::now() < next) {
+                poll_keys(10);
+            }
+            if (g_stop)
+                break;
             std::this_thread::sleep_until(next);
             runner.reap();
 

@@ -162,7 +162,7 @@ Options for `run`:
 | Option | Effect |
 | --- | --- |
 | `--source SRC` | Override the source in the config |
-| `--preview` | Show the squares, their votes and the pixels counted as red. `q` quits |
+| `--preview` | Open two resizable windows: the squares with their votes, and the pixels counted as red. `q` quits |
 | `--verbose` | Log every sample |
 | `--trace FILE.csv` | Write every sample to CSV, for tuning |
 | `--ignore-schedule` | Ignore days and hours (for testing) |
