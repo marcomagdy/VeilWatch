@@ -4,3 +4,4 @@ snapshots/
 /veilwatch.conf
 .cache/
 .clangd/
+.DS_Store

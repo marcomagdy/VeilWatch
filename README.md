@@ -234,7 +234,8 @@ To fire again on the same day (after a test, for example), delete the state file
 ## Limits
 
 - A person who covers nearly every square still looks like an opening. If squares cannot
-  be placed to avoid that, see the [plan for a small model](docs/model-plan.md).
+  be placed to avoid that, see the [plan for a small model](docs/model-plan.md) and the
+  [tools to train one](training/README.md).
 - The camera must not move. If it pans, zooms or switches angle, recalibrate.
 - Built with exceptions and RTTI off. OpenCV can still throw from inside itself on
   misuse. The code checks its inputs before every OpenCV call that could throw. If OpenCV

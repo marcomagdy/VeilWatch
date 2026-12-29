@@ -3,6 +3,10 @@
 For later, if voting squares are not enough. Sizes and counts below are estimates to
 start from, not measurements.
 
+The tools for steps 1 to 7 are in [training](../training/README.md). They work for any
+fixed camera, not only the veil, so a model gives one probability per class instead of a
+single number. Step 8, `detector = model`, is not built yet.
+
 ## When to do it
 
 Run `veilwatch check` on 5 to 10 recorded services first. Note each miss, false firing and
