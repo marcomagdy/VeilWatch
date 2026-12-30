@@ -9,7 +9,7 @@ from watchtrain.labels import Segment, VideoLabels, load_labels, parse_time
 from watchtrain.model import build, parameter_count
 from watchtrain.splits import assign, load_splits
 from watchtrain.task import AugmentConfig, DecideConfig, InputConfig, SampleConfig, SplitConfig, init_task, load_task
-from watchtrain.train import augment, balanced
+from watchtrain.train import augment, balanced, flat_pictures
 from watchtrain.video import region_in
 
 
@@ -156,6 +156,21 @@ def test_augment_keeps_shape_and_range():
     assert torch.equal(x, before) and not torch.equal(x, y)
     still = AugmentConfig(0, 0, 0, 0)
     assert torch.equal(augment(x, still, torch.Generator()), x)
+
+
+def test_flat_pictures_are_flat():
+    x = flat_pictures(200, 32, torch.Generator().manual_seed(0))
+    assert x.shape == (200, 3, 32, 32) and x.min() >= 0 and x.max() <= 1
+    assert x.std(dim=(2, 3)).max() < 0.03
+    level = x.mean(dim=(2, 3))
+    assert level.min() < 0.02 and level.max() > 0.98
+    assert 60 < int((level.std(dim=1) < 0.01).sum()) < 140  # about half are gray
+
+
+def test_flat_class_must_exist(make_task):
+    root = make_task(extra='[augment]\nflat_class = "blue"\n')
+    with pytest.raises(UserError, match="flat_class"):
+        load_task(root)
 
 
 def test_small_model_is_small():

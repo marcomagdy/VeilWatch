@@ -72,6 +72,16 @@ def augment(x: torch.Tensor, cfg: AugmentConfig, rng: torch.Generator) -> torch.
     return (x * gain).clamp(0, 1)
 
 
+def flat_pictures(n: int, size: int, rng: torch.Generator) -> torch.Tensor:
+    """One flat color each, half of them gray, some with faint noise. A lost signal looks like this."""
+    # Reaches past 0..1, so pure black and pure white come up often.
+    color = (torch.rand(n, 3, 1, 1, generator=rng) * 1.2 - 0.1).clamp(0, 1)
+    gray = torch.rand(n, 1, 1, 1, generator=rng) < 0.5
+    color = torch.where(gray, color[:, :1], color)
+    noise = torch.randn(n, 3, size, size, generator=rng) * torch.rand(n, 1, 1, 1, generator=rng) * 0.02
+    return (color + noise).clamp(0, 1)
+
+
 def pick_device(name: str) -> torch.device:
     if name != "auto":
         try:
@@ -139,10 +149,17 @@ def train(task: Task, samples: list[Sample], splits: dict[str, str], device_name
     # Rare classes are drawn more often, so an epoch is balanced.
     weights = torch.tensor([1 / counts[s.label] for s in train_set], dtype=torch.double)
     val_labels = torch.tensor([s.label for s in val_set])
+    flat_label = task.classes.index(task.augment.flat_class) if task.augment.flat_class else None
+    if flat_label is not None:
+        # The same ones every epoch, and none that training sees.
+        val_flat = flat_pictures(100, task.input.size, torch.Generator().manual_seed(cfg.seed + 1))
+        val_labels = torch.cat([val_labels, torch.full((len(val_flat),), flat_label)])
     say(
         f"{len(train_set)} training frames, {len(val_set)} tuning frames, "
         f"{parameter_count(model):,} parameters, on {device}"
     )
+    if flat_label is not None:
+        say(f"plus drawn flat-color pictures as {task.augment.flat_class}, in training and tuning")
 
     folder = _run_folder(task)
     best = best_epoch = None
@@ -157,7 +174,11 @@ def train(task: Task, samples: list[Sample], splits: dict[str, str], device_name
                 if len(idx) < 2:
                     continue  # batch norm needs two
                 x, y = load_batch([train_set[i] for i in idx.tolist()])
-                x, y = augment(x, task.augment, rng).to(device), y.to(device)
+                x = augment(x, task.augment, rng)
+                if flat_label is not None:
+                    flat = flat_pictures(max(1, round(len(y) * task.augment.flat_share)), task.input.size, rng)
+                    x, y = torch.cat([x, flat]), torch.cat([y, torch.full((len(flat),), flat_label)])
+                x, y = x.to(device), y.to(device)
                 loss = F.cross_entropy(model(x), y, label_smoothing=0.05)
                 optimizer.zero_grad()
                 loss.backward()
@@ -166,7 +187,11 @@ def train(task: Task, samples: list[Sample], splits: dict[str, str], device_name
                 seen += len(y)
             schedule.step()
 
-            val_loss, val_acc = balanced(predict_probs(model, val_set, device), val_labels)
+            probs = predict_probs(model, val_set, device)
+            if flat_label is not None:
+                with torch.inference_mode():
+                    probs = torch.cat([probs, model(val_flat.to(device)).softmax(1).cpu()])
+            val_loss, val_acc = balanced(probs, val_labels)
             history.writerow([epoch, f"{total / seen:.4f}", f"{val_loss:.4f}", f"{val_acc:.4f}"])
             f.flush()
             better = best is None or val_loss < best

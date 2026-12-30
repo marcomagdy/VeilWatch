@@ -11,7 +11,7 @@ endif()
 
 option(VEILWATCH_SANITIZE "Build with sanitizers" OFF)
 
-find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs videoio highgui)
+find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs videoio highgui dnn)
 find_package(Threads REQUIRED)
 
 if(WIN32)
@@ -24,6 +24,7 @@ add_executable(veilwatch
   src/main.cpp
   src/config.cpp
   src/detector.cpp
+  src/model.cpp
   src/schedule.cpp
   src/source.cpp
   ${PLATFORM_DIR}/action.cpp
@@ -44,6 +45,14 @@ if(MSVC)
   target_compile_definitions(veilwatch PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
 else()
   target_compile_options(veilwatch PRIVATE -fno-exceptions -fno-rtti -Wall -Wextra -Wpedantic)
+endif()
+
+# OpenCV throws when it reads a damaged model. This one file catches that.
+# Catching by type needs RTTI as well.
+if(MSVC)
+  set_source_files_properties(src/model.cpp PROPERTIES COMPILE_OPTIONS "/EHsc;/GR")
+else()
+  set_source_files_properties(src/model.cpp PROPERTIES COMPILE_OPTIONS "-fexceptions;-frtti")
 endif()
 
 if(VEILWATCH_SANITIZE)

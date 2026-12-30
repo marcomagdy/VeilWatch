@@ -3,10 +3,12 @@
 Watches a few small squares on the veil in a video feed. When the veil opens, it runs a
 command.
 
-It needs no machine learning. Each sample measures the share of crimson pixels in every
+By default it needs no machine learning. Each sample measures the share of crimson pixels in every
 square, and the squares vote. A person in front of the veil blocks some squares, and the
 rest outvote them. A verdict must hold for a few seconds before the state changes, so
 someone walking past does not count as an opening.
+
+If voting is not enough, it can [use a trained model](#using-a-trained-model) instead.
 
 ## Build
 
@@ -148,6 +150,39 @@ NEITHER, never OPEN. If it reads OPEN, spread the squares out more.
 Images must be full, uncropped frames from the same stream. Calibrate records the frame
 size, and `check` and `run` warn when a frame differs.
 
+## Using a trained model
+
+A model learns from your own recordings what an open and a closed veil look like. Train and
+export one with the [training tools](training/README.md), then set two keys:
+
+```
+detector = model
+model_file = /path/to/model.onnx
+```
+
+- Keep `model.json` in the same folder as `model.onnx`. It holds the class names, the part
+  of the frame to look at, and how sure the model must be (`threshold`).
+- The model needs classes named `closed` and `open`. Any other class, such as `other` for
+  a zoomed camera, takes no side: the last state stands. So does an unsure answer.
+- Have an `other` class, and set `flat_class = "other"` when training. Without it, a model
+  may take the flat gray picture of a lost signal for an open veil.
+- If the veil opens while the camera is zoomed in, it fires once the veil is back in view.
+- The squares, colors and vote settings are ignored. Hold times, schedule and action work
+  the same, and so do `check`, `run` and their options. There is no need to calibrate.
+- Frames can be any size with the shape (16:9, for example) the model was trained on.
+- It needs OpenCV 4.10 or later. OpenCV 4.6, which Ubuntu 24.04 and Debian 12 install,
+  cannot load these models. Voting works there.
+
+Test it on a recording, then use `run --dry-run` for a few services before it triggers
+anything real:
+
+```bash
+build/release/veilwatch check -c veilwatch.conf service.mp4
+```
+
+To compare it with voting, make a second config with `detector = votes` and its own
+`state_file`, and run both.
+
 ## Run
 
 ```bash
@@ -178,7 +213,7 @@ build/release/veilwatch run -c veilwatch.conf --source service.mp4 --ignore-sche
 
 A file is read as fast as the machine allows, so a full service takes about a minute.
 Open `t.csv` in a spreadsheet. `red_share` is the average, and `square_1` onward show
-each square, so a bad one stands out.
+each square, so a bad one stands out. With a model it has the chance of each class instead.
 
 - **The open state never registers:** warm colors behind the veil (gold, wood, brown)
   sit close to red. Narrow the hue range first (`hue_low_max = 5`, `hue_high_min = 170`),
@@ -216,7 +251,7 @@ variables are set for it (write `$NAME` in `sh`, `%NAME%` in `cmd.exe`):
 | --- | --- |
 | `VEILWATCH_EVENT` | `opened` |
 | `VEILWATCH_TIME` | Local time, `YYYY-MM-DD HH:MM:SS` |
-| `VEILWATCH_RED_SHARE` | Average red share of the squares when it fired |
+| `VEILWATCH_RED_SHARE` | Average red share of the squares when it fired. Empty with a model |
 | `VEILWATCH_SNAPSHOT` | Path of the saved JPEG, or empty |
 
 ## When it fires
@@ -234,10 +269,12 @@ To fire again on the same day (after a test, for example), delete the state file
 ## Limits
 
 - A person who covers nearly every square still looks like an opening. If squares cannot
-  be placed to avoid that, see the [plan for a small model](docs/model-plan.md) and the
-  [tools to train one](training/README.md).
+  be placed to avoid that, [train a model](#using-a-trained-model).
+- A model can be wrong and sure of it when it sees something new. Add such recordings to
+  its training.
 - The camera must not move. If it pans, zooms or switches angle, recalibrate.
-- Built with exceptions and RTTI off. OpenCV can still throw from inside itself on
+- Built with exceptions and RTTI off, except `src/model.cpp`, which catches the errors
+  OpenCV throws on a damaged model. OpenCV can still throw from inside itself on
   misuse. The code checks its inputs before every OpenCV call that could throw. If OpenCV
   throws anyway, the program stops, so run it under a supervisor (systemd, launchd or a
   Windows service wrapper)

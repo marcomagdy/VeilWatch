@@ -40,6 +40,19 @@ try {
     $out = Invoke-Veilwatch check -c $conf "$data\closed.png"
     Assert ($out -match 'verdict:\s+CLOSED') 'the image reads CLOSED'
 
+    # --- A trained model. tests/make_model.py makes these files ---
+    $model = "$data\model"
+    Set-Content model.conf "detector = model`nmodel_file = $model\model.onnx"
+    foreach ($case in @(('closed', 'CLOSED'), ('open', 'OPEN'), ('other', 'NEITHER'), ('flat', 'NEITHER'))) {
+        $out = Invoke-Veilwatch check -c model.conf "$model\$($case[0]).png"
+        Assert ($out -match "verdict:\s+$($case[1])") "the model reads $($case[0]).png as $($case[1])"
+    }
+    Set-Content broken.onnx 'not a model'
+    Copy-Item "$model\model.json" .
+    Set-Content broken.conf "detector = model`nmodel_file = broken.onnx"
+    $out = (& $Exe check -c broken.conf "$model\open.png" 2>&1 | Out-String)
+    Assert ($LASTEXITCODE -eq 1 -and $out -match 'cannot load broken.onnx') 'a damaged model is an error, not a crash'
+
     # --- Video, trigger, snapshot, command ---
     $clip = "$data\closed-then-open.mp4"
     $out = Invoke-Veilwatch run -c $conf --source $clip

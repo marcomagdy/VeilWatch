@@ -4,6 +4,7 @@
 #include "config.h"
 #include "detector.h"
 #include "log.h"
+#include "model.h"
 #include "schedule.h"
 #include "source.h"
 
@@ -46,10 +47,12 @@ void usage()
         "           On a headless machine pass --roi once for each square.\n"
         "           --image uses a screenshot. --at picks a time in a video file.\n"
         "           --save-frame alone saves the frame and exits.\n"
-        "check      Test the saved squares and colors. Changes nothing.\n"
+        "           Not needed with detector = model.\n"
+        "check      Test the detector: the squares and colors, or the model. Changes nothing.\n"
         "           An image, or a video frame with --at: says CLOSED, OPEN or NEITHER.\n"
         "           A whole video: lists every change and where it would fire.\n"
-        "           --save-frame writes the frame with counted pixels painted green.\n"
+        "           --save-frame writes the frame with counted pixels painted green,\n"
+        "           or with the part the model looks at.\n"
         "           --verbose prints every sample of a video as it is checked.\n"
         "run        Watch the source and run on_open_command when the veil opens.\n"
         "           --preview shows the frame, --verbose logs every sample,\n"
@@ -185,6 +188,57 @@ std::string vote_text(const Reading& r)
            " abstained";
 }
 
+// The detector the config asks for: voting squares, or a trained model.
+class Detector {
+public:
+    explicit Detector(Config& cfg)
+        : m_cfg(cfg)
+    {
+    }
+
+    bool uses_model() const { return m_cfg.detector == DetectorKind::Model; }
+    const VeilModel& model() const { return m_model; }
+
+    // Call once before read.
+    bool prepare(std::string& err)
+    {
+        return uses_model() ? m_model.load(m_cfg.model_file, err) : resolve_votes(m_cfg, err);
+    }
+
+    bool read(const cv::Mat& frame, Reading& out)
+    {
+        return uses_model() ? m_model.read(frame, out) : read_veil(frame, m_cfg, out);
+    }
+
+    // What to say when read fails.
+    std::string misfit(const cv::Mat& frame) const
+    {
+        const std::string size = std::to_string(frame.cols) + "x" + std::to_string(frame.rows);
+        if (!uses_model())
+            return "a square is outside the " + size + " frame. Recalibrate.";
+        if (m_model.region_in(frame.size()).empty())
+            return "the frame is " + size + ", which is not the shape the model was trained on (" +
+                   std::to_string(m_model.frame_size().width) + "x" + std::to_string(m_model.frame_size().height) +
+                   ").";
+        return "the model gave no usable answer.";
+    }
+
+    // "votes: 7 closed, 1 open, 1 abstained" or "model: closed 0.98, open 0.01, other 0.01".
+    std::string describe(const Reading& r) const
+    {
+        if (!uses_model())
+            return "votes: " + vote_text(r);
+        std::string text = "model:";
+        for (size_t i = 0; i < r.chances.size(); ++i)
+            text += (i ? ", " : " ") + m_model.classes()[i] + " " + fmt(r.chances[i], "%.2f");
+        return text;
+    }
+
+private:
+    Config& m_cfg;
+    VeilModel m_model;
+};
+
 void draw_text(cv::Mat& view, const std::string& text, cv::Point at, double scale, cv::Scalar color, double zoom = 1)
 {
     scale *= zoom;
@@ -229,6 +283,22 @@ cv::Mat annotate(
     return view;
 }
 
+// Draws the part of the frame the model looks at, and its answer in the corner.
+cv::Mat annotate_model(
+    const cv::Mat& frame,
+    const Detector& detector,
+    const Reading& r,
+    VeilState state,
+    const char* label,
+    double zoom = 1)
+{
+    cv::Mat view = frame.clone();
+    cv::rectangle(view, detector.model().region_in(frame.size()), state_color(r.verdict), cvRound(2 * zoom));
+    const cv::Point corner(cvRound(10 * zoom), view.rows - cvRound(12 * zoom));
+    draw_text(view, std::string(label) + "  " + detector.describe(r), corner, 0.7, state_color(state), zoom);
+    return view;
+}
+
 // How far a preview shrinks to open at 960x540 or less. That fits most screens, footer and all.
 double preview_scale(const cv::Mat& frame)
 {
@@ -249,8 +319,20 @@ void show_preview(const char* title, const cv::Mat& view, bool first)
 }
 
 // Saves the frame painted, to show what the colors catch and what they miss.
-bool save_counted(const std::string& path, const cv::Mat& frame, const Config& cfg, const Reading& r)
+// With a model, shows the part it looks at.
+bool save_checked(
+    const std::string& path,
+    const cv::Mat& frame,
+    const Config& cfg,
+    const Detector& detector,
+    const Reading& r)
 {
+    if (detector.uses_model()) {
+        if (!cv::imwrite(path, annotate_model(frame, detector, r, r.verdict, verdict_name(r.verdict))))
+            return false;
+        std::printf("saved %s (the box is what the model sees)\n", path.c_str());
+        return true;
+    }
     if (!cv::imwrite(path, annotate(frame, cfg, r, r.verdict, verdict_name(r.verdict), true)))
         return false;
     std::printf("saved %s (green = counted as red)\n", path.c_str());
@@ -278,6 +360,20 @@ bool grab_one_frame(const Args& a, const std::string& source, cv::Mat& frame)
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     return false;
+}
+
+// Says in plain words what the model thinks.
+void print_model_verdict(const Reading& r, const VeilModel& model)
+{
+    std::puts("class        chance");
+    for (size_t i = 0; i < r.chances.size(); ++i)
+        std::printf("  %-10s %.3f\n", model.classes()[i].c_str(), r.chances[i]);
+    std::printf("An answer needs %.2f or more.\n\n", model.threshold());
+    std::printf("verdict:  %s\n", verdict_name(r.verdict));
+    if (r.verdict == VeilState::Unknown)
+        std::puts(
+            "          The model is unsure, or says the veil is not in view.\n"
+            "          The last known state would stand.");
 }
 
 // Says in plain words how each square votes, and who wins.
@@ -372,6 +468,10 @@ std::vector<cv::Rect> pick_squares(const cv::Mat& frame)
 
 int cmd_calibrate(const Args& a, Config& cfg)
 {
+    if (cfg.detector == DetectorKind::Model)
+        std::puts("note: this config uses detector = model, which ignores the squares.");
+    cfg.detector = DetectorKind::Votes;
+    const Detector detector(cfg);
     std::string source = a.source.empty() ? cfg.source : a.source;
     cv::Mat frame;
     if (!grab_one_frame(a, source, frame)) {
@@ -433,7 +533,7 @@ int cmd_calibrate(const Args& a, Config& cfg)
     print_verdict(r, cfg);
     print_color_stats(frame, cfg);
     if (!a.save_frame.empty())
-        save_counted(a.save_frame, frame, cfg, r);
+        save_checked(a.save_frame, frame, cfg, detector, r);
 
     std::printf(
         "\nThis frame should be CLOSED. Next, test an open frame:\n"
@@ -443,7 +543,7 @@ int cmd_calibrate(const Args& a, Config& cfg)
 }
 
 // Runs a whole video through the tracker and reports every change.
-int check_video(const Args& a, const Config& cfg, FrameSource& src)
+int check_video(const Args& a, const Config& cfg, Detector& detector, FrameSource& src)
 {
     const double period = 1.0 / cfg.sample_fps;
     bool first_only = cfg.trigger.mode == TriggerMode::FirstOfDay;
@@ -456,13 +556,13 @@ int check_video(const Args& a, const Config& cfg, FrameSource& src)
     std::printf("scanning %s at %g samples per second...\n\n", a.input.c_str(), cfg.sample_fps);
     while (!g_stop && src.frame_at(t, frame, frame_t)) {
         t = frame_t + period;
-        if (!size_checked) {
+        if (!size_checked && !detector.uses_model()) {
             frame_matches(frame, cfg);
             size_checked = true;
         }
         Reading r;
-        if (!read_veil(frame, cfg, r)) {
-            std::fprintf(stderr, "a square is outside the %dx%d frame. Recalibrate.\n", frame.cols, frame.rows);
+        if (!detector.read(frame, r)) {
+            std::fprintf(stderr, "%s\n", detector.misfit(frame).c_str());
             return 1;
         }
         ++samples;
@@ -472,7 +572,15 @@ int check_video(const Args& a, const Config& cfg, FrameSource& src)
             ++neither;
 
         const bool changed = tracker.update(frame_t, r.verdict);
-        if (a.verbose) {
+        if (a.verbose && detector.uses_model()) {
+            std::printf(
+                "  %s  %s  -> %-7s state %s\n",
+                clock_time(frame_t).c_str(),
+                detector.describe(r).c_str(),
+                verdict_name(r.verdict),
+                to_string(tracker.state()));
+        }
+        else if (a.verbose) {
             std::printf(
                 "  %s  red %.3f  votes: %s  -> %-7s state %s",
                 clock_time(frame_t).c_str(),
@@ -505,22 +613,28 @@ int check_video(const Args& a, const Config& cfg, FrameSource& src)
             note = "  (never seen closed first, ignored)";
         }
         std::printf(
-            "%s  %s  %-6s  votes: %s%s\n",
+            "%s  %s  %-6s  %s%s\n",
             a.verbose ? "=>" : "",
             clock_time(frame_t).c_str(),
             to_string(tracker.state()),
-            vote_text(r).c_str(),
+            detector.describe(r).c_str(),
             note.c_str());
         if (save_now)
-            save_counted(a.save_frame, frame, cfg, r);
+            save_checked(a.save_frame, frame, cfg, detector, r);
     }
 
     if (samples == 0) {
         std::fprintf(stderr, "no frames read\n");
         return 1;
     }
-    std::printf("\n%d samples. Average red share ranged %.3f to %.3f.\n", samples, lo, hi);
-    std::printf("%.0f%% of samples were NEITHER (too few votes either way).\n", 100.0 * neither / samples);
+    if (detector.uses_model())
+        std::printf("\n%d samples.\n", samples);
+    else
+        std::printf("\n%d samples. Average red share ranged %.3f to %.3f.\n", samples, lo, hi);
+    std::printf(
+        "%.0f%% of samples were NEITHER (%s).\n",
+        100.0 * neither / samples,
+        detector.uses_model() ? "unsure, or the veil not in view" : "too few votes either way");
     if (!ever_closed)
         std::puts(
             "The veil never registered as CLOSED, so nothing would fire. "
@@ -538,7 +652,8 @@ int cmd_check(const Args& a, Config& cfg)
         return 2;
     }
     std::string err;
-    if (!resolve_votes(cfg, err)) {
+    Detector detector(cfg);
+    if (!detector.prepare(err)) {
         std::fprintf(stderr, "%s\n", err.c_str());
         return 1;
     }
@@ -558,7 +673,7 @@ int cmd_check(const Args& a, Config& cfg)
             return 1;
         }
         if (a.at < 0)
-            return check_video(a, cfg, src);
+            return check_video(a, cfg, detector, src);
         double t = 0;
         if (!src.frame_at(a.at, frame, t)) {
             std::fprintf(stderr, "no frame at %.1f s\n", a.at);
@@ -568,20 +683,30 @@ int cmd_check(const Args& a, Config& cfg)
     }
 
     std::printf("frame size: %dx%d\n", frame.cols, frame.rows);
-    frame_matches(frame, cfg);
+    if (!detector.uses_model())
+        frame_matches(frame, cfg);
     std::puts("");
     Reading r;
-    if (!read_veil(frame, cfg, r)) {
+    if (!detector.read(frame, r)) {
+        if (detector.uses_model()) {
+            std::fprintf(stderr, "%s\n", detector.misfit(frame).c_str());
+            return 1;
+        }
         std::fprintf(
             stderr,
             "the squares do not fit this frame. Use a full frame from the "
             "same stream, not a crop.\n");
         return 1;
     }
-    print_verdict(r, cfg);
-    print_color_stats(frame, cfg);
+    if (detector.uses_model()) {
+        print_model_verdict(r, detector.model());
+    }
+    else {
+        print_verdict(r, cfg);
+        print_color_stats(frame, cfg);
+    }
     if (!a.save_frame.empty())
-        save_counted(a.save_frame, frame, cfg, r);
+        save_checked(a.save_frame, frame, cfg, detector, r);
     return 0;
 }
 
@@ -594,7 +719,8 @@ int cmd_run(const Args& a, Config& cfg)
         return 1;
     }
     std::string err;
-    if (!resolve_votes(cfg, err)) {
+    Detector detector(cfg);
+    if (!detector.prepare(err)) {
         std::fprintf(stderr, "%s\n", err.c_str());
         return 1;
     }
@@ -612,14 +738,23 @@ int cmd_run(const Args& a, Config& cfg)
     std::ofstream trace;
     if (!a.trace.empty()) {
         trace.open(a.trace, std::ios::trunc);
-        trace << "wall_time,t_sec,red_share,state,closed_votes,open_votes";
-        for (size_t i = 1; i <= cfg.squares.size(); ++i)
-            trace << ",square_" << i;
+        if (detector.uses_model()) {
+            trace << "wall_time,t_sec,state";
+            for (const std::string& name : detector.model().classes())
+                trace << ",p_" << name;
+        }
+        else {
+            trace << "wall_time,t_sec,red_share,state,closed_votes,open_votes";
+            for (size_t i = 1; i <= cfg.squares.size(); ++i)
+                trace << ",square_" << i;
+        }
         trace << "\n";
     }
 
     log_line("watching " + cfg.source + (src.is_file() ? " (file)" : " (live)"));
-    bool square_warned = false, size_warned = false, first_preview = true;
+    if (detector.uses_model())
+        log_line("using the model " + cfg.model_file);
+    bool misfit_warned = false, size_warned = false, first_preview = true;
 
     // Keeps the windows alive for a while and watches for the quit keys.
     // Windows and macOS hold us here while the user drags or resizes a window.
@@ -638,19 +773,22 @@ int cmd_run(const Args& a, Config& cfg)
             g_stop = 1;
     };
 
+    auto draw = [&](const cv::Mat& frame, const Reading& r, VeilState state, const char* label, double zoom) {
+        return detector.uses_model() ? annotate_model(frame, detector, r, state, label, zoom)
+                                     : annotate(frame, cfg, r, state, label, false, zoom);
+    };
+
     // One sample: measure, update state, maybe fire.
     auto process = [&](const cv::Mat& frame, double t) {
         Reading r;
-        if (!read_veil(frame, cfg, r)) {
-            if (!square_warned)
-                log_line(
-                    "a square is outside the " + std::to_string(frame.cols) + "x" + std::to_string(frame.rows) +
-                    " frame. Recalibrate.");
-            square_warned = true;
+        if (!detector.read(frame, r)) {
+            if (!misfit_warned)
+                log_line(detector.misfit(frame));
+            misfit_warned = true;
             return;
         }
-        square_warned = false;
-        if (!size_warned) {
+        misfit_warned = false;
+        if (!size_warned && !detector.uses_model()) {
             frame_matches(frame, cfg);
             size_warned = true;
         }
@@ -658,24 +796,30 @@ int cmd_run(const Args& a, Config& cfg)
         bool changed = tracker.update(t, r.verdict);
         std::time_t now = std::time(nullptr);
 
-        const std::string votes = vote_text(r);
+        const std::string reading = detector.describe(r);
 
         if (trace.is_open()) {
-            trace << local_time_string(now) << "," << fmt(t) << "," << fmt(r.average) << ","
-                  << to_string(tracker.state()) << "," << r.closed << "," << r.open;
-            for (double share : r.shares)
-                trace << "," << fmt(share);
+            if (detector.uses_model()) {
+                trace << local_time_string(now) << "," << fmt(t) << "," << to_string(tracker.state());
+                for (double chance : r.chances)
+                    trace << "," << fmt(chance, "%.4f");
+            }
+            else {
+                trace << local_time_string(now) << "," << fmt(t) << "," << fmt(r.average) << ","
+                      << to_string(tracker.state()) << "," << r.closed << "," << r.open;
+                for (double share : r.shares)
+                    trace << "," << fmt(share);
+            }
             trace << "\n";
         }
         if (a.verbose)
             log_line(
-                "t=" + fmt(t, "%.1f") + " red=" + fmt(r.average) + " votes: " + votes + "  " +
+                "t=" + fmt(t, "%.1f") + (detector.uses_model() ? "" : " red=" + fmt(r.average)) + " " + reading + "  " +
                 to_string(tracker.state()));
 
         if (changed) {
             log_line(
-                std::string("veil ") + to_string(tracker.state()) + " (votes: " + votes + ", t=" + fmt(t, "%.1f") +
-                ")");
+                std::string("veil ") + to_string(tracker.state()) + " (" + reading + ", t=" + fmt(t, "%.1f") + ")");
 
             // Fire only on a seen CLOSED -> OPEN change. Starting up with the
             // veil already open fires nothing.
@@ -690,7 +834,7 @@ int cmd_run(const Args& a, Config& cfg)
                         std::error_code ec;
                         std::filesystem::create_directories(cfg.snapshot_dir, ec);
                         snap = cfg.snapshot_dir + "/opened-" + local_time_string(now, "%Y%m%d-%H%M%S") + ".jpg";
-                        if (!cv::imwrite(snap, annotate(frame, cfg, r, tracker.state(), "OPEN", false)))
+                        if (!cv::imwrite(snap, draw(frame, r, tracker.state(), "OPEN", 1)))
                             snap.clear();
                     }
                     log_line("TRIGGER: veil opened" + (snap.empty() ? "" : ", snapshot " + snap));
@@ -702,7 +846,7 @@ int cmd_run(const Args& a, Config& cfg)
                             cfg.on_open_command,
                             { { "VEILWATCH_EVENT", "opened" },
                               { "VEILWATCH_TIME", local_time_string(now) },
-                              { "VEILWATCH_RED_SHARE", fmt(r.average) },
+                              { "VEILWATCH_RED_SHARE", detector.uses_model() ? "" : fmt(r.average) },
                               { "VEILWATCH_SNAPSHOT", snap } });
                     }
                     schedule.mark_fired(now);
@@ -712,14 +856,12 @@ int cmd_run(const Args& a, Config& cfg)
 
         if (a.preview) {
             const double zoom = 1 / preview_scale(frame);
-            show_preview(
-                "veilwatch",
-                annotate(frame, cfg, r, tracker.state(), to_string(tracker.state()), false, zoom),
-                first_preview);
-            show_preview(
-                "veilwatch: counted as red",
-                annotate(frame, cfg, r, r.verdict, verdict_name(r.verdict), true, zoom),
-                first_preview);
+            show_preview("veilwatch", draw(frame, r, tracker.state(), to_string(tracker.state()), zoom), first_preview);
+            if (!detector.uses_model())
+                show_preview(
+                    "veilwatch: counted as red",
+                    annotate(frame, cfg, r, r.verdict, verdict_name(r.verdict), true, zoom),
+                    first_preview);
             first_preview = false;
             poll_keys(1);
         }

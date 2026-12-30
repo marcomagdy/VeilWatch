@@ -1,0 +1,25 @@
+{
+  "classes": [
+    "closed",
+    "open",
+    "other"
+  ],
+  "input": {
+    "region": [
+      200,
+      40,
+      240,
+      280
+    ],
+    "frame_size": [
+      640,
+      360
+    ],
+    "size": 32,
+    "resize": "area",
+    "color": "RGB"
+  },
+  "decide": {
+    "threshold": 0.8
+  }
+}

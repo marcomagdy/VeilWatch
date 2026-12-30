@@ -23,6 +23,8 @@ struct DetectConfig {
     double open_hold_sec = 3.0;
 };
 
+enum class DetectorKind { Votes, Model };
+
 enum class TriggerMode { FirstOfDay, Every };
 
 struct TriggerConfig {
@@ -37,6 +39,8 @@ struct TriggerConfig {
 struct Config {
     std::string source;
     double sample_fps = 1.0;
+    DetectorKind detector = DetectorKind::Votes;
+    std::string model_file;        // ONNX, with its model.json in the same folder
     std::vector<cv::Rect> squares; // one per roi line. Each one votes.
     cv::Size frame_size;           // frame they were drawn on. Empty if unknown.
     ColorConfig color;

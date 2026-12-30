@@ -136,6 +136,17 @@ bool load_config(const std::string& path, Config& cfg, std::string& err)
             cfg.source = val;
         else if (key == "sample_fps")
             ok = to_double(val, cfg.sample_fps) && cfg.sample_fps > 0;
+        else if (key == "detector") {
+            std::string d = lower(val);
+            if (d == "votes")
+                cfg.detector = DetectorKind::Votes;
+            else if (d == "model")
+                cfg.detector = DetectorKind::Model;
+            else
+                ok = false;
+        }
+        else if (key == "model_file")
+            cfg.model_file = val;
         else if (key == "roi") {
             cv::Rect r;
             ok = parse_roi(val, r) && r.width >= 0 && r.height >= 0;
@@ -206,6 +217,10 @@ bool load_config(const std::string& path, Config& cfg, std::string& err)
 
     if (cfg.detect.open_threshold >= cfg.detect.closed_threshold) {
         err = "open_threshold must be below closed_threshold";
+        return false;
+    }
+    if (cfg.detector == DetectorKind::Model && cfg.model_file.empty()) {
+        err = "detector = model needs model_file";
         return false;
     }
     return true;

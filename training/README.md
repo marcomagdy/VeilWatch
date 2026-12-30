@@ -54,6 +54,10 @@ by git, and any other folder works too.
    - `group` joins videos of one session, so they stay in one split. Default: the video.
    - `tags` mark hard cases, separated by spaces. `eval` reports each on its own. List a
      tag in `dense_tags` to take more frames of it.
+   - Have a class such as `other` for a zoomed camera or a screen share. Set
+     `flat_class = "other"` in `[augment]` to also train on drawn pictures of one flat
+     color, as when the signal is lost. Without it, the model may be sure of a wrong answer
+     there.
 
 4. **Check, extract, train, judge:**
 

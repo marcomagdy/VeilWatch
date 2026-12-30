@@ -1,0 +1,389 @@
+
+pytorch2.16.0:°¯
+œ
+input
+0.0.meansubnode_sub"SubJ“
+	namespace…: torch.nn.modules.container.Sequential/0: torch.nn.modules.container.Sequential/0.0: watchtrain.model.Normalize/sub: aten.sub.TensorJ¦
+pkg.torch.onnx.class_hierarchyƒ['torch.nn.modules.container.Sequential', 'torch.nn.modules.container.Sequential', 'watchtrain.model.Normalize', 'aten.sub.Tensor']J‹
+pkg.torch.onnx.fx_nodeq%sub : [num_users=1] = call_function[target=torch.ops.aten.sub.Tensor](args = (%input, %b_0_0_mean), kwargs = {})J5
+pkg.torch.onnx.name_scopes['', '0', '0.0', 'sub']Jğ
+pkg.torch.onnx.stack_traceÑFile "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/src/watchtrain/model.py", line 22, in forward
+    return (x - self.mean) / self.std
+–
+sub
+0.0.stddivnode_div"DivJ“
+	namespace…: torch.nn.modules.container.Sequential/0: torch.nn.modules.container.Sequential/0.0: watchtrain.model.Normalize/div: aten.div.TensorJ¦
+pkg.torch.onnx.class_hierarchyƒ['torch.nn.modules.container.Sequential', 'torch.nn.modules.container.Sequential', 'watchtrain.model.Normalize', 'aten.div.Tensor']Jˆ
+pkg.torch.onnx.fx_noden%div : [num_users=1] = call_function[target=torch.ops.aten.div.Tensor](args = (%sub, %b_0_0_std), kwargs = {})J5
+pkg.torch.onnx.name_scopes['', '0', '0.0', 'div']Jğ
+pkg.torch.onnx.stack_traceÑFile "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/src/watchtrain/model.py", line 22, in forward
+    return (x - self.mean) / self.std
+Ç
+div
+
+0.1.weight
+0.1.weight_biasgetitemnode_Conv_53"Conv*
+group *
+pads@@@@ *
+kernel_shape@@ *
+strides@@ *
+auto_pad"NOTSET *
+	dilations@@ Jâ
+	namespaceÔ: torch.nn.modules.container.Sequential/0: torch.nn.modules.container.Sequential/0.2: torch.nn.modules.batchnorm.BatchNorm2d/_native_batch_norm_legit_no_training: aten._native_batch_norm_legit_no_training.defaultJV
+!pkg.onnxscript.rewriter.rule_name1FuseBatchNormIntoConv, RemoveOptionalBiasFromConvJÔ
+pkg.torch.onnx.class_hierarchy±['torch.nn.modules.container.Sequential', 'torch.nn.modules.container.Sequential', 'torch.nn.modules.batchnorm.BatchNorm2d', 'aten._native_batch_norm_legit_no_training.default']J”
+pkg.torch.onnx.fx_nodeù%_native_batch_norm_legit_no_training : [num_users=1] = call_function[target=torch.ops.aten._native_batch_norm_legit_no_training.default](args = (%conv2d, %p_0_2_weight, %p_0_2_bias, %b_0_2_running_mean, %b_0_2_running_var, 0.1, 1e-05), kwargs = {})JV
+pkg.torch.onnx.name_scopes8['', '0', '0.2', '_native_batch_norm_legit_no_training']J
+pkg.torch.onnx.stack_traceîFile "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/batchnorm.py", line 210, in forward
+    return F.batch_norm(
+Ö
+getitemrelu	node_relu"ReluJœ
+	namespace: torch.nn.modules.container.Sequential/0: torch.nn.modules.container.Sequential/0.3: torch.nn.modules.activation.ReLU/relu: aten.relu.defaultJ®
+pkg.torch.onnx.class_hierarchy‹['torch.nn.modules.container.Sequential', 'torch.nn.modules.container.Sequential', 'torch.nn.modules.activation.ReLU', 'aten.relu.default']J„
+pkg.torch.onnx.fx_nodej%relu : [num_users=1] = call_function[target=torch.ops.aten.relu.default](args = (%getitem,), kwargs = {})J6
+pkg.torch.onnx.name_scopes['', '0', '0.3', 'relu']J¤
+pkg.torch.onnx.stack_trace…File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/activation.py", line 143, in forward
+    return F.relu(input, inplace=self.inplace)
+Ò
+relu
+
+0.4.weight
+0.4.weight_bias	getitem_3node_Conv_55"Conv*
+group *
+pads@@@@ *
+kernel_shape@@ *
+strides@@ *
+auto_pad"NOTSET *
+	dilations@@ Jä
+	namespaceÖ: torch.nn.modules.container.Sequential/0: torch.nn.modules.container.Sequential/0.5: torch.nn.modules.batchnorm.BatchNorm2d/_native_batch_norm_legit_no_training_1: aten._native_batch_norm_legit_no_training.defaultJV
+!pkg.onnxscript.rewriter.rule_name1FuseBatchNormIntoConv, RemoveOptionalBiasFromConvJÔ
+pkg.torch.onnx.class_hierarchy±['torch.nn.modules.container.Sequential', 'torch.nn.modules.container.Sequential', 'torch.nn.modules.batchnorm.BatchNorm2d', 'aten._native_batch_norm_legit_no_training.default']J˜
+pkg.torch.onnx.fx_nodeı%_native_batch_norm_legit_no_training_1 : [num_users=1] = call_function[target=torch.ops.aten._native_batch_norm_legit_no_training.default](args = (%conv2d_1, %p_0_5_weight, %p_0_5_bias, %b_0_5_running_mean, %b_0_5_running_var, 0.1, 1e-05), kwargs = {})JX
+pkg.torch.onnx.name_scopes:['', '0', '0.5', '_native_batch_norm_legit_no_training_1']J
+pkg.torch.onnx.stack_traceîFile "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/batchnorm.py", line 210, in forward
+    return F.batch_norm(
+ä
+	getitem_3relu_1node_relu_1"ReluJ
+	namespace: torch.nn.modules.container.Sequential/0: torch.nn.modules.container.Sequential/0.6: torch.nn.modules.activation.ReLU/relu_1: aten.relu.defaultJ®
+pkg.torch.onnx.class_hierarchy‹['torch.nn.modules.container.Sequential', 'torch.nn.modules.container.Sequential', 'torch.nn.modules.activation.ReLU', 'aten.relu.default']Jˆ
+pkg.torch.onnx.fx_noden%relu_1 : [num_users=1] = call_function[target=torch.ops.aten.relu.default](args = (%getitem_3,), kwargs = {})J8
+pkg.torch.onnx.name_scopes['', '0', '0.6', 'relu_1']J¤
+pkg.torch.onnx.stack_trace…File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/activation.py", line 143, in forward
+    return F.relu(input, inplace=self.inplace)
+Ô
+relu_1
+
+0.7.weight
+0.7.weight_bias	getitem_6node_Conv_57"Conv*
+group *
+pads@@@@ *
+kernel_shape@@ *
+strides@@ *
+auto_pad"NOTSET *
+	dilations@@ Jä
+	namespaceÖ: torch.nn.modules.container.Sequential/0: torch.nn.modules.container.Sequential/0.8: torch.nn.modules.batchnorm.BatchNorm2d/_native_batch_norm_legit_no_training_2: aten._native_batch_norm_legit_no_training.defaultJV
+!pkg.onnxscript.rewriter.rule_name1FuseBatchNormIntoConv, RemoveOptionalBiasFromConvJÔ
+pkg.torch.onnx.class_hierarchy±['torch.nn.modules.container.Sequential', 'torch.nn.modules.container.Sequential', 'torch.nn.modules.batchnorm.BatchNorm2d', 'aten._native_batch_norm_legit_no_training.default']J˜
+pkg.torch.onnx.fx_nodeı%_native_batch_norm_legit_no_training_2 : [num_users=1] = call_function[target=torch.ops.aten._native_batch_norm_legit_no_training.default](args = (%conv2d_2, %p_0_8_weight, %p_0_8_bias, %b_0_8_running_mean, %b_0_8_running_var, 0.1, 1e-05), kwargs = {})JX
+pkg.torch.onnx.name_scopes:['', '0', '0.8', '_native_batch_norm_legit_no_training_2']J
+pkg.torch.onnx.stack_traceîFile "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/batchnorm.py", line 210, in forward
+    return F.batch_norm(
+ä
+	getitem_6relu_2node_relu_2"ReluJ
+	namespace: torch.nn.modules.container.Sequential/0: torch.nn.modules.container.Sequential/0.9: torch.nn.modules.activation.ReLU/relu_2: aten.relu.defaultJ®
+pkg.torch.onnx.class_hierarchy‹['torch.nn.modules.container.Sequential', 'torch.nn.modules.container.Sequential', 'torch.nn.modules.activation.ReLU', 'aten.relu.default']Jˆ
+pkg.torch.onnx.fx_noden%relu_2 : [num_users=1] = call_function[target=torch.ops.aten.relu.default](args = (%getitem_6,), kwargs = {})J8
+pkg.torch.onnx.name_scopes['', '0', '0.9', 'relu_2']J¤
+pkg.torch.onnx.stack_trace…File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/activation.py", line 143, in forward
+    return F.relu(input, inplace=self.inplace)
+²	
+relu_2
+val_38mean	node_mean"
+ReduceMean*
+noop_with_empty_axes  *
+keepdims J£
+	namespace•: torch.nn.modules.container.Sequential/0: torch.nn.modules.container.Sequential/0.10: torch.nn.modules.pooling.AdaptiveAvgPool2d/mean: aten.mean.dimJ´
+pkg.torch.onnx.class_hierarchy‘['torch.nn.modules.container.Sequential', 'torch.nn.modules.container.Sequential', 'torch.nn.modules.pooling.AdaptiveAvgPool2d', 'aten.mean.dim']J
+pkg.torch.onnx.fx_nodet%mean : [num_users=1] = call_function[target=torch.ops.aten.mean.dim](args = (%relu_2, [-1, -2], True), kwargs = {})J7
+pkg.torch.onnx.name_scopes['', '0', '0.10', 'mean']J­
+pkg.torch.onnx.stack_traceFile "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/pooling.py", line 1580, in forward
+    return F.adaptive_avg_pool2d(input, self.output_size)
+ú
+mean
+val_42view	node_view"Reshape*
+	allowzero J
+	namespace: torch.nn.modules.container.Sequential/0: torch.nn.modules.container.Sequential/0.11: torch.nn.modules.flatten.Flatten/view: aten.view.defaultJ®
+pkg.torch.onnx.class_hierarchy‹['torch.nn.modules.container.Sequential', 'torch.nn.modules.container.Sequential', 'torch.nn.modules.flatten.Flatten', 'aten.view.default']Jˆ
+pkg.torch.onnx.fx_noden%view : [num_users=1] = call_function[target=torch.ops.aten.view.default](args = (%mean, [1, 8]), kwargs = {})J7
+pkg.torch.onnx.name_scopes['', '0', '0.11', 'view']J¨
+pkg.torch.onnx.stack_trace‰File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/flatten.py", line 55, in forward
+    return input.flatten(self.start_dim, self.end_dim)
+Ó	
+view
+0.12.weight
+	0.12.biaslinearnode_linear"Gemm*
+beta  €? *
+transB *
+alpha  €? *
+transA  JŸ
+	namespace‘: torch.nn.modules.container.Sequential/0: torch.nn.modules.container.Sequential/0.12: torch.nn.modules.linear.Linear/linear: aten.linear.defaultJ®
+pkg.torch.onnx.class_hierarchy‹['torch.nn.modules.container.Sequential', 'torch.nn.modules.container.Sequential', 'torch.nn.modules.linear.Linear', 'aten.linear.default']J£
+pkg.torch.onnx.fx_nodeˆ%linear : [num_users=1] = call_function[target=torch.ops.aten.linear.default](args = (%view, %p_0_12_weight, %p_0_12_bias), kwargs = {})J9
+pkg.torch.onnx.name_scopes['', '0', '0.12', 'linear']J¤
+pkg.torch.onnx.stack_trace…File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/linear.py", line 134, in forward
+    return F.linear(input, self.weight, self.bias)
+û
+linearsoftmaxnode_softmax"Softmax*
+axis Ju
+	namespaceh: torch.nn.modules.container.Sequential/1: torch.nn.modules.activation.Softmax/softmax: aten.softmax.intJ†
+pkg.torch.onnx.class_hierarchyd['torch.nn.modules.container.Sequential', 'torch.nn.modules.activation.Softmax', 'aten.softmax.int']J‡
+pkg.torch.onnx.fx_nodem%softmax : [num_users=1] = call_function[target=torch.ops.aten.softmax.int](args = (%linear, 1), kwargs = {})J2
+pkg.torch.onnx.name_scopes['', '1', 'softmax']J…
+pkg.torch.onnx.stack_traceæFile "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/container.py", line 259, in forward
+    input = module(input)
+  File "/Users/marcomagdy/github/VeilWatch/training/.venv/lib/python3.14/site-packages/torch/nn/modules/activation.py", line 1827, in forward
+    return F.softmax(input, self.dim, _stacklevel=5)
+main_graph*ÉB
+0.1.weightJ°™±I¾DWe=#¾{»p¾yøQ½)œK=Ã¥¼oƒ >‚rL<ˆ¾aiñ½cÜ•½7¾˜X¾Î	—½åÌ'½Hõˆ=;Ì=·)¾¸çf»ù>İ†>Ò†Ø=ù>56Ê¼€&>Óœ>şBx½†¥D½+a§½"X¼åó3=+‹½R…b½~I6½ñé½ƒÖ=¼uÌ‹=zœ<r«¹<ø=„ö”¼˜[&¼VÇ¼U8½á&›½cÑ…¼˜@½Ú–‘½e½¥å'½¶y½ÏŞ½k!¡½dJ>ÂÎ	=|y'>õô—½üë:Z5=í$´=$ù	>0ÉS¼22>z‹>\ö=æ6œ;	8>P›?>Iã	>’ë¼üçÊ¼|P¾ök‚=Å+j=áWÔ½ˆIØ½î›¾â‹y¾Èsy¾9^¾ ë¦¼’/½O©½^-Ÿ¼q}*½|Ì¸¼ô­/½/›d¼Ş¼<pm¼‚È‹»=ã"<ŞĞ¼ÎA‘½~çI½¼²Ç¼Ğ.ù¼xy€½Æ.‡½7d¡8Ü°}»àl½ĞÛP½¨E‰½ªñL½¿ÂŠ½_şx½*™	B
+0.4.weightJ€	ğ9¾x<5¾W9¾ÀĞ	¾èr¾Q#€½¦Î›½é”]¾8à¾ÖÂŸ¼CI=,Ö½?O¼å‘¼<n—õ½|å=ô½ Œ¿½è:>ª-b>]c–¼·õõ½l&b½~Nb½,§¼H‹g<‰x<Èbƒ=.è¿=+AD=Ò°õ<nX5>Å8.=.'å=ÿ@>öa<¥™Á¾´¾I–1=•x=£¯´½|<–¾Œ$¿ã‹a¾© ~>ê®?>ïø’¾o$–=#¶R¾çŸ¾1	¾?8¾|Ø¯¾ñI·>©›?Û5?Íü¿y¿KÆ¾Å7ë¾³f`¾&È½dİ÷=ñ¡²>7È*>şäP¾~ >>Ä•½­–½Ñ|b>wIF¾³ß½-™X¾Éî½Áß=f¿=—ğ>5èJ<Ä“T½&D0¼®_>¤z>6<>Ãàb½`Jm=½Ş¾“”©<U´;æ¾±= \¼GNS¼Ã>m¦±½rO¾«1—¾ğºª¾;¹ê½Xó¾Ë¾©>'¥Š=…¾4q—½8êp¾/¾U›j½hºi<T¦f½È%H¾~¢¾jç>ŒR^½§Ë’=}b¥><Ø/½;óÏ½W_³<2ğ=–t<ô»<:~q;ÕŞ²=5å_=Tò>•™Â=¢6ø=¢á€=Mü ¾›ı½èjŸ¾¢½¾t¸˜¾W$¾Öt¾ä(]¾¾?]<ß)k¾¦ò£½KµX¾N¾pT¾Ï¾GÒ×½” ½¼ï"½°¼·ª~½R9„½œì;=£'¡½ò­½æå½³¢='€¨=¸ä®=¸R†=Õ™ó<;©Ç<Dj$=ÔÜ’=Ä¯=Bì„=q‘Q=‚ó=­æ=;â=!¡É=ìŸ>Cæ5={™=«¤¼¹Ï½·2Æ½µ#Î½ºô¼¥M½§†¼3W¬½ÓÀ°½	¬Î¼°>³}¾äñ„½¶#¾ul¿V‘=¾,:{¾&…˜½\nc¾§ˆ.¾µ.¿¾‡İ©¼p“-¾HnÖ¾"FT¼ïĞ¾™æC¿Úq½©ıT=mxU½ô_ˆ½T<1¾¨K¼Üuz¾äb4¾t¥’¾U­¡=º†X=éU.>]$><|f>	ÇN>y¦†>Âva=aa<>äGC¼’ (;7ÚÚ»¸İ=3©?=ûš</£½¼
+X½OoÊ<«ú“=ª:¼i™~=ÏbŸ=»{³=ˆÓ±=¥3‡=€(c;$÷¡;øO;y?=s*Ò¼hØ¼Ù
+¯<9øÍ»ÒÒ‰½ié=ù÷4¼zcH>>\>ˆ-t>™÷%>Ô6>%·(>àÔ)>§1È=C'>kù(½Ù‘=½gÊ:½æ9Á<6Ã=q”=êZ;öš½>2c½ÂÓ<‰s½ ZI=<ŞŠ¼;—„»sn`½ñ»½Û·=5™=òï=‘p*>XaŒ>æ<?{=ù'>¤İÛ<.Ó”=NÊ=L“Q½õ	¾(À½Jšƒ=-!½opã½³ö=Ñ‰I>ßI=*™B
+0.7.weightJ€­ü>‹=;; <À?z'?Ÿ˜1?ÛÑ­>xÈT?¤&?3½=›]e>ã¹.?¨Æ?‡v\>ï °>gÖ?!g
+?´?çO?G»	?SDW?2“H>©Á>q—~?Hˆ?À}j?Òe›?§¥ù¾}r¨¾csˆ¿ø5@¿oU,¿ñA<¿ó¿º3¿/9è¾ÙbZ¾ß^>â=1+w¾pA>bëˆ<Q	?x?“?>Ú†Î¾DÆ°¿O0=Ó‹¾eà«¾X·œ¾ŸÏ>t®¿íãü¾Ä£“¾Bb¿I!;¾ÁÍ¾À‡¿€¢p¾—V¬¾¸†”¾B¿ ¾Ky2¾H¿SñM½/üT¾}Ò¾*f¾\™½×ÛL¿zTß>ËÌ>›ºq?S×Š>'à¾#¿Ju-?!¤
+>	^Æ>»*)?ªî>şKn?$¾mq–=Ê¾SĞr?İ.$?ªF¥?Ñña¾ÉƒA¼ã0¾S8¡¾Ë´‡¾ßOü<°-¾åW¾‚’¾#lÄ¾ûÃ'¿0‰ì>#…?‚
+.?«éƒ?-?Kl?*¬ä?(\ø>†P¾{š >0ÌÇ>©&=·»¿>²˜>ğ  ?_;X> ø|¾Ğ=B»%?í‚M¿HBG>+‘×>f&B>”ÇS?0¼V?Ll>ñÌÈ½y!W½i%->€9¤?œª€>÷Í<c”=(~M>2q>LcŒ<•Úƒ¾WY¿òe6¾–æ¿àÖ½’æ=úì¾·b‘¿U=‰>mæ@¿"+D¿
+(‚>ÖãË½tŠ¿Nšæ=¡ô¿ì¿'+;UÃ¿;‘‚¾õ×>y{»¾«p¿€™¾adÆ¿ìğp¾ÀX¡<¦Öp¿¯/>dB'?Œ}¾ ¿±	o¾ËD¯¿E}–>¨qA? —¾uw¤>”ê#>MÎ¿^²¾ÉÚa¾¥.\¿q1
+¾syˆ>JÏ=¾gò¼§ËP<¶&Y¿™Ÿ“¿g8ã¾,†‡¿¦­+?5È?¼]¦>}¶a?¯Y ?-š–¾ŸÑÙ<ŸHd>Vš¼ƒÅ=ÈØ‰>*Sm¾Î_§>õ«Û>Û™>Ã^È½'H>6f1¿wn>L4­=Š?^¼:«½>U´…>nş=>Ø/­>³ÎÂ>	>´™V>Vç/=Iâ`>¸©½¾ÿ½êR¾Æİs<IÕÌ½Á ¾ôN¾F,Ù½Ëj¾R7¿ğ‹k¾—–2¾+¨¾¤1¾İ†½Ö½sÉ½à^½½=¡¼i½#=$¯=u{Ç½<L#<ù!> $:½Jc9>¾A]>0>®º7>@ß–>¦,µ=°>#g=Y4å=*+>SÉÆ=;dd>™#>-°m=ëÈÙ=Ø’>ğÃM¾D\­¾¿¯¾mo‚¾bU¾™!¾Y<ğ¾j„G¾±Ë—¾	êê=«4a>.4Í=’z>Xwl<uı=¥B>³?S>kåc>R¹t>(7>‚A»>¥ïm;ìc¸<DøÙ=±©½}œ~½Í‰ğ=aS>Y’N>ZXx>¡#>CkR>İ7”>œÜ>Æ{ >İµ×>‚úÁ>¡ >éˆ˜>J ’>ÿ,µ¼cœ>F½ ?0š>½L"?i’b½¾Y:>äˆ>=îã;TƒÉ=¶D[>ú
+±=­î†>šP> è×¾Ü•µ¾®C¾8Z!>EÆK¾ëˆÈ=	‚¾oÚ¾§›=Çë?qvM=¿Lä>îdw>ÈÎT=ãÔ>„®->Şµ¾fµ=ÄQz¾	eŸ¾½ºÒ=õ‘½§tı<V-ş=®–)>Ö[=\®>á}=<ˆt¾U¹ ¾×ş½â®$=yG´½”1¥¼Ê‰<=:<U‚>kC>>'K>Mí£=v•=t˜>y²¾Ãt§¾®Q;ï½„>v?ˆC>bª?D¯ú>‡’n?¸=g>rcV?Dä#?j½o>†Dˆ¾¦yJ?8­æ>ş	A¾(l7?TĞ¨>‡ßÆ>­@?©1‚?—ëç>
+ß¢?á>ê’d?<¤}>Kæ0?=x¯?ŞŒ?$<¿‚c$¿Üõt¿Û÷J¿V1¿Ñ<¿WfI¿¤Å¿-"F¿&‘?¿ÍÁ>Ç²™¼Ê7T¼4G½˜'‰½Ä6ª>MD×>94?Éus½YÑ¿66Ø¾Yé·>H—…¿'S/¿Á<‚Ç
+¿0±¼Õ§Ë¾ùM¿§û›¾Î,Z¾£uw¿¶ƒš¾ÙÁ¶¾<Q¾0Ÿ¨¾×=Å¾'Á->P 0¿7ãõ½t/Â¾¼æ¾ö¾ß1x¾V¿Léı<o¯œ½Æ,§=õ ¾%Ö½*NH¾,­8¾[Ä5½E½,²E¾Vjd¾§?©½ œ¾nîï½AeO¾tx´½É‘½V{¾©ö.½®ı¤¼Éë—½kv;¼üİ½I±=ÎÍi¼7ş„½<Sñ=*R½ÉÚ;>	¾=–Ã>årŠ<û°>PØ®>mT>Ø-ˆ>Á]> ½ğk‚>´€X<ñ°½?¶>³G>pœy=½]>˜†r¾{gd¾å¤O¾GŠå½üıL½ñP™¾°W„¾‰¾İÉ¾ÑK9=òË–>Åz…>ƒ{>)İ|>~‡K=ÂZ>(®>Ãõõ=Úq>ï¾û=°oø>Ô\½r™¬=íÕ=MVX¼ÿî¼µ>p½>áQ©>ÜÕÙ>
+#?ÒÏ©>zr´>=Ô«>øT>Îs¾>hK4>®ß>>’†Ï>¾¥? ê=vÒ?ÉnX?™X¹=9ßà>·ÒÉ>áy—>â Ë>?Zn½´¹É¼¢&µ>ë¼b?#ß>Àq7?A¼=¿ôz¢¾@Ñ†¾Ó	¶½dÒ¿¢¾•Ã„¾ ÅR¾‚Eµ½£of>»a¾}p!>ÈÚW½LFt=­€½si½ÏÏÖ¼¾Ë=26¾¯O"¿„t¾ßÛ½G¼¿Z„g½ @=(KÇ¾Õ<=½èı#¾NçŸ¾ñIl¾¼ß¾T†­¾×òd¾+ìª¾Ï …¾å!i=¸ µ>ŠPG>Sª>jÅ>Ù©?½ø–¼š9£½ÆÃ‹¾²Ìh¾*uB0.12.weightJ`_ø€?„f:¿g.v¿§ß¿M-Ü>îV…?Ióg¿-Œ	?ÀP¿•$¿ğ™?`2¿ K¿B½¿ÂH`¿%@,¿Í<¿Ö?â@¿Ât?_P¨>Ÿ.1¿,vi?ÙÛ=*B	0.12.biasJŞ³é¾Å&1?õŞ=*"B0.0.meanJìQø>Õxé>;ßÏ>*!B0.0.stdJú~j>B`e>fff>*Bval_38Jÿÿÿÿÿÿÿÿşÿÿÿÿÿÿÿ*Bval_42J              *'B0.1.weight_biasJ(ãÕ¼H>Ÿ?>³t½*7B0.4.weight_biasJ 8Ö;½Ó;?s>—?õü×?ª/%¾Ñ)È?§µz¿6j¿*7B0.7.weight_biasJ êBî=¹‚À‡„@Ìvr>ÔúH¿ªeÙ>|Â>¾Ãã½Z
+input
+
+
+
+ 
+ "=
+/pkg.torch.export.graph_signature.InputSpec.kind
+USER_INPUT"=
+5pkg.torch.export.graph_signature.InputSpec.persistentNonebZ
+softmax
+
+
+"?
+0pkg.torch.export.graph_signature.OutputSpec.kindUSER_OUTPUTj$
+
+0.1.weight
+
+
+
+
+j$
+
+0.4.weight
+
+
+
+
+j$
+
+0.7.weight
+
+
+
+
+jÎ
+0.12.weight
+
+
+"<
+/pkg.torch.export.graph_signature.InputSpec.kind	PARAMETER"=
+5pkg.torch.export.graph_signature.InputSpec.persistentNone"2
+!pkg.torch.onnx.original_node_namep_0_12_weightjÆ
+	0.12.bias
+
+
+"<
+/pkg.torch.export.graph_signature.InputSpec.kind	PARAMETER"=
+5pkg.torch.export.graph_signature.InputSpec.persistentNone"0
+!pkg.torch.onnx.original_node_namep_0_12_biasjÍ
+0.0.mean
+
+
+
+
+"9
+/pkg.torch.export.graph_signature.InputSpec.kindBUFFER"=
+5pkg.torch.export.graph_signature.InputSpec.persistentTrue"/
+!pkg.torch.onnx.original_node_name
+b_0_0_meanjË
+0.0.std
+
+
+
+
+"9
+/pkg.torch.export.graph_signature.InputSpec.kindBUFFER"=
+5pkg.torch.export.graph_signature.InputSpec.persistentTrue".
+!pkg.torch.onnx.original_node_name	b_0_0_stdjR
+val_38
+
+
+"<
+$pkg.onnxscript.optimizer.folded_from['val_36', 'val_37']jR
+val_42
+
+
+"<
+$pkg.onnxscript.optimizer.folded_from['val_40', 'val_41']j
+0.1.weight_bias
+
+
+j
+0.4.weight_bias
+
+
+j
+0.7.weight_bias
+
+
+j
+sub
+
+
+
+ 
+ j
+div
+
+
+
+ 
+ j!
+getitem
+
+
+
+
+j
+relu
+
+
+
+
+j#
+	getitem_3
+
+
+
+
+j 
+relu_1
+
+
+
+
+j#
+	getitem_6
+
+
+
+
+j 
+relu_2
+
+
+
+
+j
+mean
+
+
+
+
+j
+view
+
+
+j
+linear
+
+
+‚Â
+
+0pkg.torch.export.ExportedProgram.graph_signature
+
+# inputs
+p_0_1_weight: PARAMETER target='0.1.weight'
+p_0_2_weight: PARAMETER target='0.2.weight'
+p_0_2_bias: PARAMETER target='0.2.bias'
+p_0_4_weight: PARAMETER target='0.4.weight'
+p_0_5_weight: PARAMETER target='0.5.weight'
+p_0_5_bias: PARAMETER target='0.5.bias'
+p_0_7_weight: PARAMETER target='0.7.weight'
+p_0_8_weight: PARAMETER target='0.8.weight'
+p_0_8_bias: PARAMETER target='0.8.bias'
+p_0_12_weight: PARAMETER target='0.12.weight'
+p_0_12_bias: PARAMETER target='0.12.bias'
+b_0_2_running_mean: BUFFER target='0.2.running_mean' persistent=True
+b_0_2_running_var: BUFFER target='0.2.running_var' persistent=True
+b_0_2_num_batches_tracked: BUFFER target='0.2.num_batches_tracked' persistent=True
+b_0_5_running_mean: BUFFER target='0.5.running_mean' persistent=True
+b_0_5_running_var: BUFFER target='0.5.running_var' persistent=True
+b_0_5_num_batches_tracked: BUFFER target='0.5.num_batches_tracked' persistent=True
+b_0_8_running_mean: BUFFER target='0.8.running_mean' persistent=True
+b_0_8_running_var: BUFFER target='0.8.running_var' persistent=True
+b_0_8_num_batches_tracked: BUFFER target='0.8.num_batches_tracked' persistent=True
+b_0_0_mean: BUFFER target='0.0.mean' persistent=True
+b_0_0_std: BUFFER target='0.0.std' persistent=True
+input: USER_INPUT
+
+# outputs
+softmax: USER_OUTPUT
+‚8
+2pkg.torch.export.ExportedProgram.range_constraints{}B
+ 

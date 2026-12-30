@@ -17,9 +17,10 @@ const char* to_string(VeilState s);
 // What one square says. Unknown means it takes no side.
 VeilState square_vote(double fraction, const DetectConfig& cfg);
 
-// One look at the veil: every square, and how the vote went.
+// One look at the veil. The squares fill the vote. A model fills the chances instead.
 struct Reading {
-    std::vector<double> shares; // red share of each square
+    std::vector<double> chances; // one per class of the model, 0..1
+    std::vector<double> shares;  // red share of each square
     double average = 0;
     int closed = 0; // squares voting closed
     int open = 0;   // squares voting open

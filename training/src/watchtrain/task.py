@@ -56,6 +56,8 @@ class AugmentConfig:
     blocks: int = 2  # up to this many pasted over each image
     block_size: float = 0.5  # largest side, as a share of the image
     flip: bool = False  # only when left and right mean the same
+    flat_class: str = ""  # train on drawn flat-color pictures with this label. Empty for none.
+    flat_share: float = 0.1  # this many of them, as a share of the real pictures
 
 
 @dataclass
@@ -185,6 +187,8 @@ def _validate(t: Task) -> None:
         all(0 <= v < 1 for v in (a.brightness, a.color, a.shift)) and 0 < a.block_size <= 1 and a.blocks >= 0,
         "[augment] values are out of range",
     )
+    _need(0 < a.flat_share <= 1, "[augment] flat_share must be above 0, up to 1")
+    _need(a.flat_class in ("", *t.classes), f"[augment] flat_class is an unknown class: {a.flat_class}")
     d = t.decide
     _need(d.sample_fps > 0, "[decide] sample_fps must be above 0")
     # At one half or less, two classes could both pass.
@@ -258,6 +262,7 @@ color = 0.1
 shift = 0.08
 blocks = 2             # random blocks, to imitate people in the way
 flip = false           # true only if a mirrored picture means the same
+# flat_class = "other" # the answer for a picture of one flat color, as when the signal is lost
 
 [decide]
 sample_fps = 1

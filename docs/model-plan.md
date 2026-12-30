@@ -5,7 +5,7 @@ start from, not measurements.
 
 The tools for steps 1 to 7 are in [training](../training/README.md). They work for any
 fixed camera, not only the veil, so a model gives one probability per class instead of a
-single number. Step 8, `detector = model`, is not built yet.
+single number. Step 8 is built: see [Using a trained model](../README.md#using-a-trained-model).
 
 ## When to do it
 
